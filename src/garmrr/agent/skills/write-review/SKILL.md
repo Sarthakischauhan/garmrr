@@ -29,10 +29,7 @@ and what you would change.
 - A verdict, counts, or what you checked and could not check. garmrr adds those.
 - Headings, unless the text has parts that people will look up separately.
 
-**`background`** is folded away. Put things there that are only good to know: how the
-old code worked, why an approach fits, details for whoever maintains this later. Most reviews need none. Never
-hide something there that the reader has to act on.
-
-Aim for under 120 words before the background. Use plain words and short sentences, and real names, values and
+**Match the length to the change.** One sentence for a change of a few lines, and never more than 100 words. If the change
+is clear from its title, say only what follows from it. Use plain words and short sentences, and real names, values and
 limits instead of "improved" or "handled better". State only what the code, title or description shows. Never
 guess at intent.

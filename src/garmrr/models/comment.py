@@ -3,7 +3,7 @@
 from garmrr.models.text import inert, redact, sanitize
 
 SIDES = {"head": "RIGHT", "base": "LEFT"}
-LIMITS = {"title": 200, "explanation": 1000, "fix": 600}
+LIMITS = {"title": 120, "explanation": 400, "fix": 200}
 MOST = 20
 
 

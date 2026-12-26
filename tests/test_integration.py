@@ -69,5 +69,5 @@ class ProofInDocker(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["session"]["model"], "openai:gpt-5.4-mini")
             self.assertEqual(len(result["comments"]), 1)
             commands = [call.args for call in docker.await_args_list]
-            self.assertEqual([c[0] for c in commands], ["run", "exec", "exec", "rm", "run", "exec", *["exec"] * 4, "rm"])
+            self.assertEqual([c[0] for c in commands], ["run", "exec", "exec", "rm", "run", "exec", *["exec"] * 2, "rm"])
             self.assertTrue(any("unittest discover" in part for part in commands[6]))

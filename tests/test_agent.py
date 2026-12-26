@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -11,6 +12,7 @@ from evals.replay import write_tree
 from garmrr.adapters.sandbox.shell import bounded
 from garmrr.agent.prompts import REVIEW, SETTLE
 from garmrr.agent.tools.bash import Bash
+from garmrr.agent.tools.finish import Finish, room
 from garmrr.agent.tools.read_diff import ReadDiff
 from garmrr.agent.tools.report import Prover
 from garmrr.models import presentation
@@ -198,7 +200,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         result = await self.run_agent(script, pr=dict(available_labels=[dict(name="bug")]))
         self.assertEqual((result["review"], result["labels"]), ("Adds a cart.", ["bug"]))
-        self.assertEqual(set(self.schema), {"review", "background", "labels"})
+        self.assertEqual(set(self.schema), {"review", "labels"})
 
     def test_moved_and_indented_lines_are_not_edits(self):
         patch = "@@ -1,3 +1,3 @@\n-    base = old()\n-gone()\n same()\n+# Why\n+        base = old()"
@@ -222,15 +224,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         text = "An empty cart now fails:\n\n```python\ntotal([])  # ZeroDivisionError\n```"
 
         async def script(call):
-            for bad, why in (({}, "write 1 to"), (dict(review="x" * 3001), "write 1 to"), (dict(review="```\nx"), "close the code"),
-                             (dict(review="<details>x"), "use background"),
-                             (dict(review="x", background="```\ny"), "close the code")):
+            for bad, why in (({}, "write 1 to"), (dict(review="x" * 801), "write 1 to"), (dict(review="```\nx"), "close the code"),
+                             (dict(review="<details>x"), "leave out <details>")):
                 self.assertIn(why, await call("finish", **bad))
             self.assertEqual(await call("finish", review="First try"), "accepted")
-            self.assertEqual(await call("finish", review=text, background="- Old, ask @ops"), "accepted")
+            self.assertEqual(await call("finish", review=text + "\n\nAsk @ops"), "accepted")
 
         self.assertEqual((await self.run_agent(script))["review"],
-                         f"{text}\n\n<details><summary>Background</summary>\n\n- Old, ask `@ops`\n\n</details>")
+                         f"{text}\n\nAsk `@ops`")
 
     def test_the_skill_reaches_the_agent_without_its_header(self):
         self.assertIn("You decide what this review looks like", REVIEW)
@@ -472,6 +473,23 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(prover, "shell", side_effect=AssertionError):
             self.assertIs(await prover.prove(proof.command, proof.path, proof.content), proof)
         self.assertFalse((self.root / "r/head/checks").exists())
+
+    async def test_a_proof_stops_once_it_cannot_succeed(self):
+        for codes, runs in (({"head": 2, "base": 2}, 2), ({"head": 0, "base": 0}, 2), ({"head": 1, "base": 0}, 4)):
+            seen = []
+
+            async def shell(command, fresh=False):
+                seen.append("base" if "../base" in command else "head")
+                return f"exit={codes[seen[-1]]}"
+
+            with contextlib.suppress(ValueError):
+                await Prover(shell).prove("pytest")
+            self.assertEqual(len(seen), runs, codes)
+
+    def test_the_text_grows_with_the_change(self):
+        self.assertEqual([room(rows) for rows in (1, 50, 5000)], [204, 400, 800])
+        ending = Finish(None, limit=room(1))
+        self.assertIn("write 1 to 204", asyncio.run(ending.finish(review="x" * 205)))
 
     def test_verdicts(self):
         self.assertTrue(verdict([1, 1], [0, 0])[0])

@@ -24,7 +24,8 @@ Call `report` as soon as you are sure of a bug, once for each. If it is refused,
 takes a `test`, add one whenever a short test can show the bug, for the reason you claim and not because of a missing import.
 
 Write for the author. The title says what breaks, such as "Retrying a failed payment charges the customer twice". The
-explanation says in plain sentences when it happens, what goes wrong and who is affected. Add a `suggestion` when the whole
+explanation says when it happens and what goes wrong, in one to three short sentences. Leave out how you found it, what the
+code did before and which paths are fine. The author can ask for more. Add a `suggestion` when the whole
 fix fits in the added lines you comment on. It must work as pasted.
 
 Call `finish` once at the end, then reply with one sentence about what the pull request changes.

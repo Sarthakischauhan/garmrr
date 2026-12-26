@@ -15,7 +15,7 @@ def prose(text, limit):
     if not isinstance(text, str) or not text.strip() or len(text) > limit:
         raise ValueError(f"write 1 to {limit} characters")
     if re.search(r"</?(?:details|summary)", text, re.I):
-        raise ValueError("leave out <details>, use background for text that can be folded away")
+        raise ValueError("leave out <details>")
     rows = redact(text).strip().splitlines()
     table = any(RULER.fullmatch(row) for row in rows)
     lines, code = [], False

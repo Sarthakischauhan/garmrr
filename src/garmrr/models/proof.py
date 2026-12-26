@@ -50,7 +50,7 @@ def exit_code(output):
 
 
 def verdict(head, base):
-    if head[0] != head[1] or base[0] != base[1]:
+    if len(set(head)) > 1 or len(set(base)) > 1:
         return False, "flaky: repeated runs gave different results"
     broken = {None: "no exit code", 124: "timed out", 137: "was killed", 125: "could not be set up",
               126: "could not run", 127: "command not found"}

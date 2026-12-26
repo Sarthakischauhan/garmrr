@@ -5,37 +5,38 @@ from core_harness import Tool
 from garmrr.agent.tools.files import is_test
 from garmrr.models.diff import edits, squash
 from garmrr.models.evidence import check, schema
-from garmrr.models.markdown import fold, prose
+from garmrr.models.markdown import prose
 from garmrr.models.text import sanitize
 
-REVIEW, BACKGROUND, REASON, ANSWER = 3000, 4000, 600, 2000
+SHORTEST, REVIEW, REASON, ANSWER = 200, 800, 300, 1000
 MOST_LABELS = 3
 
 
+def room(rows):
+    return min(REVIEW, SHORTEST + 4 * rows)
+
+
 class Finish:
-    def __init__(self, cite, labels=(), findings=(), asked=False):
-        self.cite = cite
+    def __init__(self, cite, labels=(), findings=(), asked=False, limit=REVIEW):
+        self.cite, self.limit = cite, limit
         self.names = {item["name"].casefold(): item["name"] for item in labels}
         self.open = {f["id"]: f for f in findings}
         self.asked, self.answer = asked, None
         self.review, self.labels, self.settled = None, [], []
 
-    async def finish(self, review=None, background=None, labels=None, close=None, answer=None):
+    async def finish(self, review=None, labels=None, close=None, answer=None):
         wrong = []
-        for part in (self.write(review, background), self.respond(answer), self.label(labels), *map(self.settle, close or ())):
+        for part in (self.write(review), self.respond(answer), self.label(labels), *map(self.settle, close or ())):
             try:
                 await part
             except (ValueError, TypeError, AttributeError) as error:
                 wrong.append(str(error))
         return f"refused: {'; '.join(wrong)}. Everything else is saved" if wrong else "accepted"
 
-    async def write(self, review, background):
+    async def write(self, review):
         if review is None and self.review:
             return
-        text = prose(review, REVIEW)
-        if background:
-            text += "\n\n" + fold("Background", prose(background, BACKGROUND))
-        self.review = text
+        self.review = prose(review, self.limit)
 
     async def respond(self, answer):
         if not self.asked or answer is None and self.answer:
@@ -83,8 +84,7 @@ class Finish:
         text = lambda words, **more: {"type": "string", "description": words, **more}  # noqa: E731
         properties = {
             "review": text("What the reader sees first, in the form that suits this pull request. Lists, tables, quotes and code "
-                           "blocks work. Links, mentions, images, HTML and diagrams do not", maxLength=REVIEW),
-            "background": text("Optional, folded away. Same rules", maxLength=BACKGROUND),
+                           "blocks work. Links, mentions, images, HTML and diagrams do not", maxLength=self.limit),
         }
         if self.asked:
             properties["answer"] = text("Your reply to the person who wrote focus, posted as a comment of its own. Same rules",
@@ -99,7 +99,7 @@ class Finish:
                     "id": text("Its id in open_findings"),
                     "outcome": {"type": "string", "enum": ["fixed", "not_a_bug"], "description":
                                 "fixed if a later change stops the bug, not_a_bug if the finding was wrong"},
-                    "reason": text("What convinced you, in one to three plain sentences for the people in the thread"),
+                    "reason": text("What convinced you, in one or two plain sentences for the thread", maxLength=REASON),
                     "evidence": schema("head"),
                 }}}
         return Tool(self.finish, name="finish", description=(

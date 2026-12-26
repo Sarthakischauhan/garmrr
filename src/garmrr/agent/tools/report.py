@@ -7,7 +7,7 @@ from core_harness import Tool
 
 from garmrr.agent.profiles import LEAD
 from garmrr.models import evidence
-from garmrr.models.comment import comment, heading
+from garmrr.models.comment import LIMITS, comment, heading
 from garmrr.models.proof import SHOWN, Fix, Proof, describe, exit_code, script, verdict
 
 OPTIONAL = {"side", "start_line", "suggestion", "test", "driven_by"}
@@ -39,7 +39,10 @@ class Prover:
             runs = {"head": [], "base": []}
             for n, revision in enumerate(("head", "base", "head", "base")):
                 runs[revision].append(await self.run(script(revision, command, path, content or ""), fresh=n == 0))
-        proven, reason = verdict(*([exit_code(out) for out in runs[r]] for r in ("head", "base")))
+                codes = [[exit_code(out) for out in runs[r]] for r in ("head", "base")]
+                if n == 1 and not verdict(*codes)[0]:
+                    break
+        proven, reason = verdict(*codes)
         if not proven:
             raise ValueError(reason + "".join(f"\n\n{r} output:\n{runs[r][0][-SHOWN:].strip()}" for r in ("head", "base")))
         self.proofs[key] = Proof(describe(command, content), command, path, content)
@@ -117,7 +120,7 @@ class Reporter:
         return "accepted"
 
     def tool(self):
-        text = lambda words: {"type": "string", "description": words}  # noqa: E731
+        text = lambda words, **more: {"type": "string", "description": words, **more}  # noqa: E731
         number = lambda words: {"type": "integer", "minimum": 1, "description": words}  # noqa: E731
         revision = {"type": "string", "enum": ["head", "base"]}
         test = {"test": {
@@ -148,9 +151,10 @@ class Reporter:
                     "high: loses or corrupts data, opens a security hole or breaks a main path. medium: everything else")},
                 "happens": {"type": "string", "enum": ["ordinary", "rare"], "description": (
                     "ordinary: normal use reaches it. rare: it also takes a crash, a restart or unlucky timing")},
-                "title": text("What breaks, in one short sentence"),
-                "explanation": text("When it happens, what goes wrong and who is affected, in plain sentences"),
-                "fix": text("The smallest change that solves it"),
+                "title": text("What breaks, in one short sentence", maxLength=LIMITS["title"]),
+                "explanation": text("When it happens and what goes wrong, in one to three short sentences",
+                                    maxLength=LIMITS["explanation"]),
+                "fix": text("The smallest change that solves it, in one sentence", maxLength=LIMITS["fix"]),
                 "suggestion": text("Code the author can apply with one click. Replaces every line from start_line to line, so "
                                    "include them all with their indentation"),
                 **test,

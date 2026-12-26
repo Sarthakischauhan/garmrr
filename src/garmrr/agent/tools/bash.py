@@ -31,7 +31,8 @@ class Bash:
         return Tool(self.bash, name="bash", description=(
             "Run a command in the checkout of the pull request. The base branch is in ../base, so "
             "`diff -u ../base/src/app.py src/app.py` compares a file. ../history.json has recent commits to the changed files. "
-            "Read, search, run tests, change code to try an idea: it is a private copy without a network. Each command starts "
+            "Read, search, run tests, change code to try an idea: it is a private copy. There is no network, so nothing can be "
+            "installed. Each command starts "
             f"in the checkout again and stops after {self.seconds} seconds. Long output loses its middle, so read the "
             "lines you need, for example with `grep -n` and `sed -n 40,90p`."
         ), parameters={"type": "object", "required": ["command"], "properties": {
