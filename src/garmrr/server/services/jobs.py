@@ -14,6 +14,7 @@ from garmrr.server.services import failures
 from garmrr.server.settings import Settings
 
 log = logging.getLogger(__name__)
+running = {}
 
 
 async def execute(job, lease, handle):
@@ -84,11 +85,21 @@ async def stop(tasks):
     await asyncio.gather(*running, return_exceptions=True)
 
 
+def steer(job, lease):
+    """Tell the running job to look. This one stays in the queue, and answers the comment itself if the agent never saw it."""
+    lease.nudged.set()
+    print(f"/repos/{job.repo}/pulls/{job.number} {job.kind}", flush=True)
+
+
 async def dispatch(tasks, job, message, handle):
     sha = None
     if message["event"] == "pull_request":
         sha = (message["payload"]["pull_request"].get("head") or {}).get("sha")
     lease = Lease(job, message["delivery"], sha)
+    scope = lease.fields["scope"]
+    if job.talks and scope in running:
+        steer(job._replace(kind="steer"), running[scope])
+        return "pending"
     if len(tasks) >= Settings.load().workers:
         return "pending"
     tasks.add(lease)
@@ -97,7 +108,9 @@ async def dispatch(tasks, job, message, handle):
         if state == "claimed":
             task = asyncio.create_task(in_thread(job, lease, handle))
             tasks.add(task)
+            running[scope] = lease
             task.add_done_callback(tasks.discard)
+            task.add_done_callback(lambda _: running.pop(scope) if running.get(scope) is lease else None)
             return "pending"
         if state == "failed":
             try:

@@ -43,6 +43,7 @@ class Subagents(SubagentAddon):
         self.rules = HELPER + "\n\n# Changed files\n\n" + "\n".join(f"- {file['filename']}" for file in files)
         self.deadline = None if seconds is None else time.monotonic() + seconds
         self.helpers, self.answers = [], {name: [] for name in self.profiles}
+        self.news = asyncio.Event()
 
     @property
     def left_seconds(self):
@@ -82,6 +83,8 @@ class Subagents(SubagentAddon):
             addon_factory=lambda _: [helper.trace, CompactionAddon(), Journal(Settings.load().session_dir), helper])
 
     def heard(self, name, payload):
+        if name == "inbox_item_received" and payload.get("agent_id") == self.lead.agent_id:
+            self.news.set()
         helper = next((h for h in self.helpers if name in ENDED and h.id == payload.get("child_id")), None)
         if helper:
             helper.elapsed = time.monotonic() - helper.started
@@ -90,8 +93,11 @@ class Subagents(SubagentAddon):
 
     async def after_turn(self, *, had_tool_calls, **_):
         running = [r.task for r in self.lead.child_tasks.values() if r.task and not r.task.done()]
-        if running and not had_tool_calls:
-            await asyncio.wait(running, timeout=self.left_seconds, return_when=asyncio.FIRST_COMPLETED)
+        if running and not had_tool_calls and not self.news.is_set():
+            news = asyncio.create_task(self.news.wait())
+            await asyncio.wait([*running, news], timeout=self.left_seconds, return_when=asyncio.FIRST_COMPLETED)
+            news.cancel()
+        self.news.clear()
 
     async def after_run(self, **_):
         await self.lead.shutdown_children()

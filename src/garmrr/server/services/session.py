@@ -15,6 +15,8 @@ UNFINISHED = "The reviewer ended without handing in a complete review"
 class Result:
     review: str | None = None
     answer: str | None = None
+    reply: str | None = None
+    heard: list = field(default_factory=list)
     comments: list = field(default_factory=list)
     model: str | None = None
     labels: list = field(default_factory=list)
@@ -27,13 +29,14 @@ class Result:
     unread: int = 0
 
 
-async def review(pr, files, record, sandbox, started, found=None):
+async def review(pr, files, record, sandbox, started, found=None, listen=None):
     seconds = policy().worker.review_seconds
     if seconds is not None:
         seconds -= time.monotonic() - started
         if seconds <= 0:
-            return Result(review=pr.get("so_far"), warnings={f"Time limit reached, {SO_FAR}"}, unread=len(files))
-    report = await review_files(pr, files, sandbox, seconds, found=found)
+            late = f"Time limit reached, {SO_FAR}"
+            return Result() if pr.get("ask") else Result(review=pr.get("so_far"), warnings={late}, unread=len(files))
+    report = await review_files(pr, files, sandbox, seconds, found=found, listen=listen)
     record["session"] = {k: report.get(k) for k in ("rejected", "coverage", "harness", "session", "stopped", "unread")}
     session, stopped = report.get("session") or {}, report.get("stopped")
     sessions = [dict(session, profile="reviewer"), *(session.get("helpers") or ())]
@@ -45,9 +48,11 @@ async def review(pr, files, record, sandbox, started, found=None):
                 stopped and f"Stopped at {stopped}, {SO_FAR}",
                 None if stopped or report.get("finished", True) else UNFINISHED}
     unread = len(report.get("unread") or ())
+    fallback = None if pr.get("ask") else pr.get("so_far") or (None if stopped or report.get("heard") else report["summary"])
+    handed = report.get("finished", True) or not pr.get("ask")
     return Result(
-        review=report.get("review") or pr.get("so_far") or (None if stopped else report["summary"]),
-        answer=report.get("answer"),
+        review=handed and report.get("review") or fallback,
+        answer=report.get("answer"), reply=report.get("reply"), heard=report.get("heard") or [],
         comments=[dict(c, model=session.get("model")) for c in report["comments"]], model=session.get("model"),
         labels=report.get("labels") or [], settled=report.get("settled") or [],
         unsettled=report.get("unsettled") or [], warnings=warnings - {None},

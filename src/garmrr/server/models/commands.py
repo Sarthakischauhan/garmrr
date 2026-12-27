@@ -1,6 +1,7 @@
 """What people can tell garmrr in PR comments, and the hidden markers it leaves in its own."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 COMMANDS = ("/garmrr", "/garmr", "@garmrr", "@garmrr[bot]")
 
@@ -11,16 +12,38 @@ TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 DISMISS = ("not an issue", "false positive", "won't fix", "wont fix", "ignore")
 
 
+QUEUE_GIVES_UP = timedelta(days=1)
+
+MENTION = re.compile(r"(?<![\w/@.`-])@garmrr(?:\[bot\])?(?![\w/-])", re.I)
+QUOTED = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)|^\s*>.*?$|`[^`\n]*`", re.M | re.S)
+
+
 def keyword(word):
     return word.lower().strip(".,!?:")
 
 
 def is_command(comment):
-    name, *words = map(keyword, (comment.get("body") or "").split()[:2] or [""])
+    name, *words = map(keyword, (comment.get("body") or "").split()[:3] or [""])
     if name not in COMMANDS:
         return False
-    talking = name.startswith("@") and comment.get("in_reply_to_id") and words
-    return not talking or words[0] in {*TRICKS, *TRICKS.values()}
+    alone = len(words) == 1 and words[0] in {*TRICKS, "help"}
+    return not words or alone or words[0] in ("review", "full", "pause", "resume")
+
+
+def is_ask(comment):
+    body = comment.get("body") or ""
+    if is_command(comment):
+        return False
+    return keyword((body.split() or [""])[0]) in COMMANDS or bool(MENTION.search(QUOTED.sub("", body)))
+
+
+def is_dismissal(comment):
+    return " ".join((comment.get("body") or "").lower().split()).strip(" .!") in ("", *DISMISS)
+
+
+def is_recent(comment):
+    made = comment.get("created_at")
+    return not made or datetime.now(UTC) - datetime.fromisoformat(made) < QUEUE_GIVES_UP
 
 
 def accepted(comments):

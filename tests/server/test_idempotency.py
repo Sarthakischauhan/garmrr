@@ -73,7 +73,7 @@ class RestartTests(unittest.TestCase):
         self.github, self.reviewed = GitHub(), []
 
     def event(self, during=None, **env):
-        async def review(pr, files, sandbox=None, seconds=None, found=None):
+        async def review(pr, files, sandbox=None, seconds=None, found=None, **_):
             self.reviewed.append([f["filename"] for f in files])
             bug = dict(path="a.py", line=1, side="RIGHT", severity="high", body="**Breaks**")
             if during:

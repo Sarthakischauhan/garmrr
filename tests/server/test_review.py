@@ -38,7 +38,7 @@ class ReviewTests(unittest.TestCase):
     def test_files_the_agent_never_opened_count_as_skipped(self):
         many = [dict(files[0], filename=name) for name in ("a.py", "b.py", "c.py")]
 
-        async def review(pr, sent, sandbox=None, seconds=None, found=None):
+        async def review(pr, sent, sandbox=None, seconds=None, **_):
             return dict(summary="Adds a.", comments=[], unread=["b.py", "c.py"])
 
         with patch(__name__ + ".files", many):
@@ -59,7 +59,7 @@ class ReviewTests(unittest.TestCase):
         usage = dict(prompt_tokens=100_000, completion_tokens=5_000, total_tokens=105_000)
         helper = dict(profile="scout", model="openai:gpt-5.4-mini", usage=dict(usage, cache_read_tokens=100_000))
 
-        async def review(pr, sent, sandbox=None, seconds=None, found=None):
+        async def review(pr, sent, sandbox=None, seconds=None, **_):
             return dict(summary="Adds a.", comments=[], session=dict(model="grok:grok-4.7", usage=usage, helpers=[helper]))
 
         shown, folded = overview(self.simulate("abc", True, review=review)).split("<details>")
@@ -192,7 +192,7 @@ class ReviewTests(unittest.TestCase):
     def test_a_command_inside_a_thread_starts_a_review(self):
         db = self.state()
         self.bot(db)
-        reply = dict(id=9, path="a.py", body="/garmrr I pushed the fix", in_reply_to_id=1, author_association="OWNER")
+        reply = dict(id=9, path="a.py", body="/garmrr review I pushed the fix", in_reply_to_id=1, author_association="OWNER")
         self.assertEqual(len(self.bot(db)), 0)
         posts = self.bot(db, inline=[reply])
         self.assertEqual([p for p, _ in posts], [POSTED[0], "/repos/o/r/pulls/1/comments/1/replies", *POSTED[1:]])
@@ -314,7 +314,7 @@ class ReviewTests(unittest.TestCase):
         with (
             patch("garmrr.server.adapters.github.auth.app_token", return_value="jwt"),
             patch("garmrr.server.services.pull_request.process") as process,
-            patch("garmrr.server.services.threads.answer") as answer,
+            patch("garmrr.server.services.pull_request.chat") as answer,
             patch("garmrr.server.services.overview.recount") as self.recount,
             patch.dict(os.environ, INSTALLATION_ID=allow, PUBLISH="true"),
         ):
@@ -342,17 +342,16 @@ class ReviewTests(unittest.TestCase):
     def test_a_failed_recount_is_retried_but_never_undoes_an_answer(self):
         with patch("garmrr.server.adapters.github.auth.app_token", return_value="jwt"), \
                 patch("garmrr.server.services.overview.recount", side_effect=RuntimeError), \
-                patch("garmrr.server.services.threads.answer") as answer, \
-                patch.object(PullRequest, "diff_comments", return_value=[]), \
+                patch("garmrr.server.services.pull_request.chat") as answer, \
                 patch.dict(os.environ, INSTALLATION_ID="1", PUBLISH="true"):
             api = httpx.MockTransport(lambda _: httpx.Response(200, json=dict(pr, token="t1")))
-            asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 7, "chat"), api))
+            asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 7, "question"), api))
             answer.assert_called_once()
             with self.assertRaises(RuntimeError):
                 asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 7, "recount"), api))
 
     def test_handle_chat(self):
-        _, process, answer = self.handle((1, "o/r", 7, "chat"))
+        _, process, answer = self.handle((1, "o/r", 7, "question"))
         process.assert_not_called()
         self.assertEqual(answer.call_args.args[0].path, "/repos/o/r/pulls/7")
 

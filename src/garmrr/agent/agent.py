@@ -11,6 +11,7 @@ from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLim
 
 from garmrr.agent.addons.journal import Journal
 from garmrr.agent.addons.refusals import Refusals
+from garmrr.agent.addons.steering import Steering
 from garmrr.agent.addons.subagents import Subagents
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.addons.watchdog import Watchdog
@@ -19,7 +20,7 @@ from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
 from garmrr.agent.models.usage import input_use
 from garmrr.agent.profiles import BUNDLED, LEAD
-from garmrr.agent.prompts import ANSWER, REVIEW, SETTLE
+from garmrr.agent.prompts import ASK, REVIEW, SETTLE
 from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
@@ -93,11 +94,13 @@ async def run(model, prompt, data, tools=(), limits=None, stage="review", outcom
     return dict(record, model=model)
 
 
-async def review(model, pr, files, codebase, seconds=None, found=None):
-    budget = policy()
+async def review(model, pr, files, codebase, seconds=None, found=None, listen=None):
+    budget, asked = policy(), pr.get("ask")
+    stage = "answer" if asked else "review"
+    reviewable = not asked or pr["state"] == "open" and not pr["draft"]
     shown, rest = fitting(files, budget.worker.patch_chars)
     data, anchors = review_input(pr, shown, rest)
-    limits = budget.limits("review")
+    limits = budget.limits(stage)
     diff = ReadDiff(files, rest, limits["tool_result_max_chars"])
     calls = limits.pop("max_tool_calls")
     if seconds is not None:
@@ -105,7 +108,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     profiles = pr.get("profiles") or BUNDLED
     lead, kit = profiles[LEAD], partial(equip, skills=pr.get("skills") or SKILLS)
     prover = Prover(codebase.shell) if codebase.shell else None
-    name, _ = choose("review", model, lead)
+    name, _ = choose(stage, model, lead)
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
         team = Subagents([p for p in profiles.values() if p is not lead], files, kit, limits["max_runtime_seconds"])
@@ -116,15 +119,22 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
-             *kit(lead), diff.tool(), reporter.tool(), ending.tool()]
-    record = await run(
-        model, REVIEW + SETTLE * bool(ending.open), data, tools, limits, "review", outcome=lambda: dict(
-            comments=reporter.comments, rejected=reporter.rejected,
-            unsettled=list(reporter.unsettled.values()), finished=ending.done,
-            proofs=len(prover.proofs) if prover else 0, review=ending.review, answer=ending.answer,
-            labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
-        ), profile=lead, addons=[team] if team else [],
-    )
+             *kit(lead), diff.tool(), *([reporter.tool(), ending.tool()] if reviewable else [])]
+    prompt = "\n\n".join([*([ASK] if asked else []), *([REVIEW + SETTLE * bool(ending.open)] if reviewable else [])])
+    steering = Steering(listen) if listen else None
+    try:
+        record = await run(
+            model, prompt, data, tools, limits, stage, outcome=lambda: dict(
+                comments=reporter.comments, rejected=reporter.rejected,
+                unsettled=list(reporter.unsettled.values()), finished=ending.done,
+                proofs=len(prover.proofs) if prover else 0, review=ending.review, answer=ending.answer,
+                labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
+            ), profile=lead, addons=[addon for addon in (team, steering) if addon],
+        )
+    finally:
+        if steering:
+            await steering.close()
+    heard = steering.heard if steering else []
     outcome = record["outcome"]
     coverage = dict(mode=codebase.mode, tool_calls=len(record.get("tool_calls") or ()), proofs=outcome["proofs"])
     if codebase.warning:
@@ -134,16 +144,9 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     stopped = record.get("stopped")
     summary = f"Stopped at {stopped} before finishing." if stopped else record["output_text"]
     return dict(summary=summarize(summary), review=outcome.get("review"), answer=outcome.get("answer"),
+                reply=record["output_text"].strip() if asked or heard else None, heard=heard,
                 labels=outcome.get("labels") or [],
                 stopped=stopped, comments=rank(outcome["comments"]), rejected=outcome["rejected"],
                 unsettled=outcome.get("unsettled") or [], finished=outcome.get("finished", True),
                 settled=outcome.get("settled") or [], unread=outcome.get("unread") or [],
                 coverage=coverage, session=session)
-
-
-async def answer(model, question):
-    record = await run(model, ANSWER, question, stage="answer")
-    text = record["output_text"].strip()
-    if not text:
-        raise ValueError("Empty answer")
-    return text[:1200]

@@ -7,6 +7,7 @@ from typing import Any
 from garmrr.server.adapters.github.pull_request import PullRequest
 from garmrr.server.models.commands import focus
 from garmrr.server.repositories.reviews import Reviews
+from garmrr.server.services.conversation import Ask
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,8 @@ class Target:
     reviews: list
     overview: dict | None
     questions: tuple | list = ()
+    ask: Ask | None = None
+    listen: Callable | None = None
 
     @property
     def focus(self):

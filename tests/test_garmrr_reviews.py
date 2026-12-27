@@ -74,7 +74,7 @@ class Watching(unittest.TestCase):
         self.assertEqual(seen["code"], 2)
         self.assertIn("out of quota", seen["text"])
         self.assertIsNone(look(said(failed, at=0))["code"])
-        self.assertIsNone(look(said("<!-- garmrr-failed:d1 -->\n" + presentation.failure("chat", "")))["code"])
+        self.assertIsNone(look(said("<!-- garmrr-failed:d1 -->\n" + presentation.failure("question", "")))["code"])
         self.assertEqual((look(isDraft=True)["code"], look(state="MERGED")["code"]), (2, 2))
 
     def test_only_the_app_is_believed(self):

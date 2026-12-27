@@ -18,16 +18,20 @@ async def run(target, config, record, since, full):
     started = time.monotonic()
     pull, sha, publish = target.pull, target.sha, target.publish
     files = pull.files(target.base, sha)
-    scope, since = brief.incremental(target, files, since, full)
+    scope, since = (files, None) if target.ask else brief.incremental(target, files, since, full)
     chosen, skipped, excluded = select(scope, config)
-    if publish and chosen:
+    if publish and chosen and not target.ask:
         target = replace(target, overview=await posting.announce(target))
     pr = brief.agent_input(target, config, record["id"], chosen, since)
-    live = Live(target) if publish else None
+    live = Live(replace(target, overview=None) if target.ask else target) if publish else None
     machine, whole_code = brief.open_source(target, pr, chosen)
     async with machine as sandbox:
-        results = (await session.review(pr, chosen, record, sandbox, started, live and live.post) if chosen
-                   else session.Result(review=pr["so_far"]))
+        results = session.Result(review=pr["so_far"])
+        if chosen or target.ask:
+            results = await session.review(pr, chosen, record, sandbox, started, live and live.post, target.listen)
+    if target.ask and not results.review:
+        record.update(status="answered", published=len(live.posted) if live else 0)
+        return results
     comments = rank(results.comments)
     if publish and comments:
         new = unseen(pull, comments)
@@ -35,7 +39,7 @@ async def run(target, config, record, since, full):
     current = pull.fetch()
     if current["head"]["sha"] != sha or current["state"] != "open" or current["draft"]:
         record["status"] = "stale"
-        return
+        return results
 
     skipped += results.unread + max(0, current.get("changed_files", len(files)) - len(files))
     incomplete = bool(skipped or results.warnings or results.unsettled)
@@ -75,6 +79,7 @@ async def run(target, config, record, since, full):
         record.update(status="published", published=len(comments), event=event, labels=labels)
     print(pull.path, sha[:8], len(comments), "findings", "live" if publish else "dry run", flush=True)
     target.store.complete((target.key, target.run_id), target.scope, sha)
+    return results
 
 
 def explained(pull, sha, finding):

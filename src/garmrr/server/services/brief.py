@@ -27,10 +27,11 @@ def agent_input(target, config, review_id, files, since):
     pull = target.pull
     pr = dict(target.pr, review_id=review_id, min_severity=config.get("min_severity", "medium"),
               exclude=config.get("exclude", []), open_findings=[], focus=target.focus,
-              rules=file_rules(config, files), so_far=presentation.about(target.shown) if since else None)
+              rules=file_rules(config, files), ask=target.ask and target.ask.data,
+              so_far=presentation.about(target.shown) if since or target.ask else None)
     if not since:
         pr["available_labels"] = pull.available_labels(config.get("labels"), pr.get("labels") or ())
-    if files:
+    if files or target.ask:
         pr["guidance"] = guidance(pull.api, pull.root, target.base, config.get("guidance", GUIDANCE))
         pr["profiles"], ignored = profiles.load(pull, target.base)
         pr["skills"], missing = skills.load(pull, target.base, pr["profiles"].values())
@@ -46,7 +47,7 @@ def agent_input(target, config, review_id, files, since):
 
 def open_source(target, pr, files):
     settings = Settings.load()
-    if not settings.repo_tools or not files:
+    if not settings.repo_tools or not (files or target.ask):
         return nullcontext(), False
     pull, names, limits = target.pull, [f["filename"] for f in files], policy().sandbox
     if settings.backend == "sprites":

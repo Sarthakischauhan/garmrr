@@ -4,12 +4,12 @@ The agent: what it is told, what it can do, and the file that puts those togethe
 
 | | |
 | --- | --- |
-| `agent.py` | Builds Symphony's `CoreHarness` from a model, a prompt, tools and addons, and runs it. `review` reviews the changed files, `answer` replies in a thread |
-| `prompts/` | `review.md` and `answer.md`, one for each, and `helper.md` for whoever the reviewer asks for help |
+| `agent.py` | Builds Symphony's `CoreHarness` from a model, a prompt, tools and addons, and runs it. `review` reviews the changed files, or does what someone asked for in `ask` |
+| `prompts/` | `review.md` for a review, `ask.md` in front of it when someone asked for something, `heard.md` for what someone adds during a run, and `helper.md` for whoever the reviewer asks for help |
 | `profiles/` | Who does the work, one YAML file each. `reviewer` leads, the others help when it asks. A repository can add or replace them in `.agents/profiles/` |
 | `skills/` | Longer instructions for one part of the job, each a `SKILL.md`. The prompt includes garmrr's two, `settle-findings` only when there are any. A profile names the others it may open with the `skill` tool |
 | `tools/` | What the agent can call. A file has the name of its tool. `bash.py` is how the agent explores. `files.py` holds the read-only tools it gets instead when there is no sandbox. `codemode.py` runs a script that calls the others, `mcp.py` asks an outside service |
-| `addons/` | What garmrr adds to a Symphony session: `trace` for Langfuse and the log, `refusals` to stop a stuck agent, `watchdog` for model calls that never end, `journal` for private checkpoints, `subagents` to tell Symphony's subagents about profiles, time and cost |
+| `addons/` | What garmrr adds to a Symphony session: `trace` for Langfuse and the log, `refusals` to stop a stuck agent, `watchdog` for model calls that never end, `journal` for private checkpoints, `steering` to pass on what people write during a run, `subagents` to tell Symphony's subagents about profiles, time and cost |
 | `session.py` | Chooses the files, opens the code and runs one review |
 | `codebase.py` | Opens the code that the agent may read and run: a [sandbox](../sandbox/README.md) it was given, a local copy or only the diff |
 | `snapshot.py` | Reads and searches the two downloaded commits, and never leaves them |
