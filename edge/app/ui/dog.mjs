@@ -1,5 +1,5 @@
 // The dog of site/index.html, always white with a thin outline that keeps it visible on the light theme.
-import {html} from "./vendor/preact.mjs";
+import {html} from "../vendor/preact.mjs";
 
 const COLORS = {W: "#FFFFFF", S: "#CDBBFF", K: "#2A1B47", P: "#FF8FC2", O: "#111111"};
 const AWAKE = `................................

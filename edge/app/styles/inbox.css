@@ -1,0 +1,73 @@
+/* The components in inbox/. */
+.inbox { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 28px; padding: 20px; max-width: 1500px; margin: 0 auto; }
+
+.sidebar {
+  position: sticky; top: calc(var(--top) + 20px); align-self: start; display: grid; gap: 16px;
+  > ul a { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; border-radius: var(--round); }
+  > ul a:hover { background: var(--soft); }
+  > ul a.none { color: var(--faint); }
+  > ul small { font-variant-numeric: tabular-nums; }
+}
+.pick {
+  position: relative; display: block;
+  select { appearance: none; width: 100%; height: 36px; padding: 0 30px 0 12px; border-radius: var(--round); border: 1px solid var(--line); background: var(--bg); text-overflow: ellipsis; }
+  .icon { position: absolute; right: 10px; top: 10px; pointer-events: none; color: var(--mute); }
+}
+.watch {
+  display: grid; gap: 10px; padding: 14px 12px; border-top: 1px solid var(--line);
+  p { color: var(--mute); font-size: var(--fine); }
+  li { display: grid; font-size: var(--fine); padding-top: 6px; }
+  li span { color: var(--mute); }
+  li a { justify-self: start; }
+  li a:hover { text-decoration: underline; }
+}
+
+.sections { display: grid; gap: 14px; align-content: start; }
+.section {
+  border: 1px solid var(--line); border-radius: var(--card); overflow: hidden; scroll-margin-top: calc(var(--top) + 20px);
+  .fold { width: 100%; padding: 11px 14px; font-weight: 600; small { font: 400 var(--fine) var(--text); letter-spacing: 0; } }
+  .fold:focus-visible { outline-offset: -2px; border-radius: var(--card); }
+  &.empty .fold { font-weight: 500; color: var(--mute); }
+}
+
+.row {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 178px 92px 84px 92px 34px; gap: 14px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line);
+  &:hover { background: var(--soft); }
+  &:focus-visible { background: var(--raised); outline: 0; border-radius: 0; box-shadow: inset 2px 0 var(--ink); }
+  .size, time { text-align: right; }
+  time { color: var(--mute); font-size: var(--fine); }
+}
+.what {
+  display: grid; gap: 1px;
+  b { font-weight: 500; }
+  b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  i { font-style: normal; margin: 0 5px; color: var(--faint); }
+  em { font-style: normal; color: var(--ink); }
+}
+.people { display: flex; gap: 6px; }
+
+@media (max-width: 1240px) { .row { grid-template-columns: 26px minmax(0, 1fr) 170px 88px 60px 34px; .size { display: none; } } }
+@media (max-width: 960px) {
+  .inbox { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
+  .sidebar {
+    position: static;
+    > ul { display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; }
+    > ul li { flex: none; }
+    > ul a { border: 1px solid var(--line); white-space: nowrap; gap: 7px; min-height: 40px; }
+    > ul a.none { display: none; }
+  }
+  .watch { grid-template-columns: 56px minmax(0, 1fr); align-items: center; border: 1px solid var(--line); border-radius: var(--card); li { display: flex; gap: 8px; } }
+}
+@media (max-width: 680px) {
+  .row {
+    display: flex; flex-wrap: wrap; gap: 8px 11px; padding: 12px 14px;
+    > .avatar, time { align-self: start; }
+    .what { flex: 1 1 calc(100% - 90px); }
+    time { order: 1; }
+    .state { order: 2; margin-left: 37px; }
+    .checks { order: 3; }
+    .checks.none { display: none; }
+    .people { order: 4; margin-left: auto; }
+  }
+  .what b, .what small { white-space: normal; overflow-wrap: anywhere; }
+}

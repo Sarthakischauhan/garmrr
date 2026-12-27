@@ -47,7 +47,7 @@ That reviews the pull request in one process, with no server or queue, and print
 | [`src/garmrr/sandbox/`](src/garmrr/sandbox/README.md) | Where the code of a pull request runs: a Fly Sprite or a Docker container |
 | [`src/garmrr/server/`](src/garmrr/server/README.md) | The GitHub App: jobs, pull requests, storage and wording |
 | [`src/garmrr/cli/`](src/garmrr/cli/README.md) | The `garmrr` command |
-| `edge/` | `worker.mjs` receives webhooks and drives the Queue. `owner.mjs` leases pull requests, `health.mjs` checks garmrr and sends alerts, `chips.mjs` draws model names. The [review queue](docs/queue.md) is `app/` in the browser, `queue.mjs` its API, `session.mjs` the sign-in, `github.mjs` GitHub as the signed-in person, `sections.mjs` the rules and `findings.mjs` the reader of garmrr's comments. `preview/` plays GitHub with sample data |
+| [`edge/`](edge/README.md) | The Cloudflare Worker: webhooks, the Queue, leases, and the [review queue](docs/queue.md) with its app |
 | `evals/` | Labeled cases, recorded sessions and the offline runner. Not shipped in the package |
 | `tests/`, `deploy/`, `site/` | Tests, deployment helpers and the website |
 
