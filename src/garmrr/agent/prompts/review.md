@@ -20,8 +20,9 @@ the explanation.
 
 # Reporting
 
-Call `report` as soon as you are sure of a bug, once for each. If it is refused, fix what it names or drop the finding. If it
-takes a `test`, add one whenever a short test can show the bug, for the reason you claim and not because of a missing import.
+Call `report` as soon as you are sure of a bug, once for each. If it is refused, fix what it names and report it again.
+If you no longer think it is a bug, withdraw it in `finish`. A failed test alone does not show that. If `report` takes a
+`test`, add one whenever a short test can show the bug, for the reason you claim and not because of a missing import.
 
 Write for the author. The title says what breaks, such as "Retrying a failed payment charges the customer twice". The
 explanation says when it happens and what goes wrong, in one to three short sentences. Leave out how you found it, what the

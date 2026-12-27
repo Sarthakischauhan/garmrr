@@ -17,8 +17,8 @@ def room(rows):
 
 
 class Finish:
-    def __init__(self, cite, labels=(), findings=(), asked=False, limit=REVIEW):
-        self.cite, self.limit = cite, limit
+    def __init__(self, cite, labels=(), findings=(), asked=False, limit=REVIEW, reporter=None):
+        self.cite, self.limit, self.reporter = cite, limit, reporter
         self.names = {item["name"].casefold(): item["name"] for item in labels}
         self.open = {f["id"]: f for f in findings}
         self.asked, self.answer = asked, None
@@ -29,10 +29,14 @@ class Finish:
         listed = "\n".join(["**Checked**\n", *(f"- {line}" for line in self.checked)]) if self.checked else None
         return "\n\n".join(filter(None, [self.text, listed])) or None
 
-    async def finish(self, review=None, checked=None, labels=None, close=None, answer=None):
+    @property
+    def done(self):
+        return bool(self.text and self.checked)
+
+    async def finish(self, review=None, checked=None, labels=None, close=None, answer=None, withdraw=None):
         wrong = []
         for part in (self.write(review), self.cover(checked), self.respond(answer), self.label(labels),
-                     *map(self.settle, close or ())):
+                     *map(self.settle, close or ()), self.drop(withdraw)):
             try:
                 await part
             except (ValueError, TypeError, AttributeError) as error:
@@ -53,6 +57,15 @@ class Finish:
             self.checked = [prose(" ".join(line.split()), CHECK) for line in checked]
         except ValueError as error:
             raise ValueError(f"checked: {error} for each") from None
+
+    async def drop(self, withdraw):
+        if self.reporter is None:
+            return
+        for item in withdraw or ():
+            await self.reporter.withdraw(item)
+        if left := [f"{id} ({e['path']}: {e['title']})" for id, e in self.reporter.unsettled.items()]:
+            raise ValueError(f"refused findings are still open: {', '.join(left)}. If you still think it is a bug, report it "
+                             "corrected, without a test if none can show it. Else withdraw it and say what disproved it")
 
     async def respond(self, answer):
         if not self.asked or answer is None and self.answer:
@@ -105,6 +118,11 @@ class Finish:
                 "What you checked and what you found, listed under review. Most important first"),
                 "items": text("One short line, such as: Two saves at once in `store.py`: the lock covers both", maxLength=CHECK)},
         }
+        if self.reporter is not None:
+            properties["withdraw"] = {"type": "array", "description": "Refused findings that are not bugs after all", "items": {
+                "type": "object", "required": ["id", "reason"], "properties": {
+                    "id": text("The id that report gave it, such as r1"),
+                    "reason": text("What disproved it", maxLength=REASON)}}}
         if self.asked:
             properties["answer"] = text("Your reply to the person who wrote focus, posted as a comment of its own. Same rules",
                                         maxLength=ANSWER)
