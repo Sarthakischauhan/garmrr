@@ -18,8 +18,8 @@ from sprites.exceptions import ExecError
 
 from garmrr.agent import codebase
 from garmrr.agent.session import review_files
-from garmrr.server.adapters.sandbox import sprites
-from garmrr.server.services import sandbox
+from garmrr.agent.settings import SandboxLimits
+from garmrr.sandbox import fly, sprites
 from tests.fixtures import played
 
 
@@ -29,7 +29,7 @@ class Machine:
         self.policy = NetworkPolicy()
 
     def local(self, value):
-        return str(value).replace(sandbox.HOME, str(self.disk))
+        return str(value).replace(fly.HOME, str(self.disk))
 
     async def run(self, *args, timeout, cwd=None, **kwargs):
         if len(args) > 128 or any(len(str(a).encode()) > 8192 for a in args):
@@ -100,7 +100,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
                 yield sprites.Sprite(self.sprites[-1], time.monotonic() + seconds)
                 self.sprites[-1].log.append(("deleted",))
 
-        self.enterContext(patch.object(sandbox, "create_sprite", instance))
+        self.enterContext(patch.object(fly, "create_sprite", instance))
 
     def git(self, *args, cwd=None):
         env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -125,7 +125,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
 
     def review(self, **kwargs):
         options = dict(exclude=["private/*"], paths=["a.py", "private/key.txt"], token=self.token) | kwargs
-        found = sandbox.Sandbox("o/r", self.base, self.head, **options)
+        found = fly.Sandbox(SandboxLimits(), "o/r", self.base, self.head, **options)
         self.assertEqual(found.source["url"], "https://github.com/o/r.git")
         found.source["url"] = "file://" + str(self.origin)
         return found
@@ -201,7 +201,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
             await space.open()
             await space.bash("echo forged > a.py")
             self.sprites[0].restore_checkpoint = AsyncMock(return_value=[])
-            with patch.object(sandbox, "RESTORE_SECONDS", 0.5), self.assertRaises(TimeoutError):
+            with patch.object(fly, "RESTORE_SECONDS", 0.5), self.assertRaises(TimeoutError):
                 await space.bash("cat a.py", fresh=True)
             self.assertTrue(space.lost)
             with self.assertRaises(RuntimeError):
@@ -249,12 +249,12 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
     def test_rejects_unpinned_or_odd_sources(self):
         for args in (("o/r", "main", "a" * 40), ("o/../r", "a" * 40, "a" * 40), ("https://evil/x", "a" * 40, "a" * 40)):
             with self.assertRaises(ValueError):
-                sandbox.Sandbox(*args)
+                fly.Sandbox(SandboxLimits(), *args)
 
     async def test_lost_sandbox_is_reported(self):
         async def warning(error, deadline):
             import time
-            space = sandbox.Sandbox("o/r", "a" * 40, "b" * 40)
+            space = fly.Sandbox(SandboxLimits(), "o/r", "a" * 40, "b" * 40)
             machine = SimpleNamespace(run=AsyncMock(side_effect=error))
             space.sprite, space.checkpoint = sprites.Sprite(machine, time.monotonic() + deadline), "v1"
 

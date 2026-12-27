@@ -1,1 +1,1 @@
-"""One module per outside system: GitHub, Symphony, sandboxes, the Cloudflare coordinator and Langfuse."""
+"""One module per outside system: GitHub and the Cloudflare coordinator."""

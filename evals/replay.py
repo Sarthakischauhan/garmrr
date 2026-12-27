@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import time
 from base64 import b64encode
+from contextlib import nullcontext
 from fnmatch import fnmatchcase
 from pathlib import Path
 from urllib.parse import unquote
@@ -21,13 +22,16 @@ from urllib.parse import unquote
 from evals import ROOT, grade
 from evals.cassettes import cassettes
 from garmrr.agent import prompts
+from garmrr.agent.codebase import local
 from garmrr.agent.models.comment import rank
 from garmrr.agent.profiles import BUNDLED
 from garmrr.agent.session import file_rules, review_files, select
-from garmrr.agent.settings import Settings, policy
+from garmrr.agent.settings import policy
 from garmrr.agent.version import harness
+from garmrr.sandbox import docker
 from garmrr.server.adapters.github.content import guidance, load_config
 from garmrr.server.models.config import GUIDANCE
+from garmrr.server.settings import Settings
 
 SOURCES = {"handmade", "cr-bench", "swe-prbench", "symphony", "garmrr"}
 KEPT = ("path", "line", "side", "start_line", "body", "proven")
@@ -126,6 +130,12 @@ def snapshot(case, root):
     return {"base": f"{case['id']}/base", "head": f"{case['id']}/head", "history": f"{case['id']}/history.json"}
 
 
+def machine(pr):
+    if "snapshot" in pr and Settings.load().backend == "docker":
+        return docker.Sandbox(policy().sandbox, local(pr))
+    return nullcontext()
+
+
 def tokens(usage):
     usage = usage or {}
     pick = lambda *names: next((usage[n] for n in names if usage.get(n) is not None), 0)  # noqa: E731
@@ -168,8 +178,9 @@ async def review_case(case, args, root):
         if args.mode == "tools":
             pr["snapshot"] = snapshot(case, root)
         if chosen:
-            with cassettes(args.cassettes, args.cassette_mode) as tape:
-                report = await review_files(pr, chosen, model=args.model)
+            async with machine(pr) as sandbox:
+                with cassettes(args.cassettes, args.cassette_mode) as tape:
+                    report = await review_files(pr, chosen, sandbox, model=args.model)
             log += tape.records
             result["summary"].append(report["summary"])
             result["skipped"] += report.get("unread") or []

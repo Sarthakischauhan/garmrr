@@ -5,9 +5,9 @@ import time
 from importlib.util import find_spec
 from pathlib import Path
 
-from garmrr.agent.settings import STAGES, provider_key_name
+from garmrr.agent.settings import STAGES, policy, provider_key_name
+from garmrr.sandbox.fly import Sandbox
 from garmrr.server.adapters.github.auth import app_token, last_commits
-from garmrr.server.services.sandbox import Sandbox
 from garmrr.server.settings import Settings
 
 
@@ -50,7 +50,7 @@ async def sandbox_check(repository):
         if not passed:
             raise SystemExit("Do not enable hosted reviews until this passes.")
 
-    async with Sandbox(repository, base, head, paths=["README.md"]) as sandbox:
+    async with Sandbox(policy().sandbox, repository, base, head, paths=["README.md"]) as sandbox:
         await sandbox.open()
         step("create Sprite, clone two commits, save checkpoint")
 

@@ -7,9 +7,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from garmrr.agent.settings import policy
+from garmrr.sandbox import fly
 from garmrr.server.adapters import coordinator
 from garmrr.server.api.jobs import router
-from garmrr.server.services import jobs, sandbox
+from garmrr.server.services import jobs
 from garmrr.server.settings import Settings
 
 
@@ -34,7 +35,7 @@ def check_settings():
 async def lifespan(app):
     check_settings()
     app.state.active_jobs = set()
-    cleanup = asyncio.create_task(sandbox.cleanup()) if Settings.load().backend == "sprites" else None
+    cleanup = asyncio.create_task(fly.cleanup()) if Settings.load().backend == "sprites" else None
     try:
         yield
     finally:

@@ -172,10 +172,10 @@ class RestartTests(unittest.TestCase):
             return nullcontext()
 
         self.github.files = [{"filename": f"{n}.py", "patch": PATCH + "z" * 30000} for n in range(3)]
-        with patch("garmrr.server.services.review.Sandbox", sandbox):
+        with patch("garmrr.server.services.review.fly.Sandbox", sandbox):
             self.event(EXECUTION_BACKEND="sprites", REPO_TOOLS="true")
         self.assertEqual(self.reviewed, [["0.py", "1.py", "2.py"]])
-        (repository, base, head, _, paths, *_), = made
+        (_, repository, base, head, _, paths, *_), = made
         self.assertEqual((repository, base, head, len(paths)), ("o/r", "c" * 40, "a" * 40, 3))
 
 

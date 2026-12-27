@@ -6,15 +6,16 @@ Self-hosted GitHub App that reviews pull requests using one Symphony agent in an
 
 Flow: GitHub -> Cloudflare Worker -> Queue -> `POST /jobs` -> one Fly Sprite per PR -> posted review (Durable Object holds the lease; hosts are stateless, GitHub is the durable record, every step must be idempotent).
 
-Layers (one-way calls: `cli` and `server` -> `agent`; in the server `api` -> `services` -> `adapters`, `repositories`; all may use `models`; enforced by `tests/test_boundaries.py`):
+Layers (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not know each other; in the server `api` -> `services` -> `adapters`, `repositories`; all may use `models`; enforced by `tests/test_boundaries.py`):
 
 | Path | Responsibility |
 | --- | --- |
 | `src/garmrr/agent/` | The agent: `prompts/`, `profiles/`, `skills/`, `tools/`, `addons/`, limits and tracing (no GitHub) |
 | `src/garmrr/agent/models/` | Pure data, rules, parsing (no I/O) |
+| `src/garmrr/sandbox/` | Where pull request code runs; `fly.py` alone owns Sprites, `guest.py` is stdlib-only |
 | `src/garmrr/server/api/` | HTTP endpoints |
-| `src/garmrr/server/services/` | Use cases and decisions (no HTTP, no env vars); `sandbox.py` alone owns Sprites |
-| `src/garmrr/server/adapters/` | External systems; all PR I/O via `adapters/github/pull_request.py`; `sandbox/guest.py` is stdlib-only |
+| `src/garmrr/server/services/` | Use cases and decisions (no HTTP, no env vars) |
+| `src/garmrr/server/adapters/` | External systems; all PR I/O via `adapters/github/pull_request.py` |
 | `src/garmrr/server/repositories/` | All SQL |
 | `src/garmrr/server/models/` | Commands, verdict and all wording (no I/O) |
 | `src/garmrr/cli/` | `garmrr` CLI (no direct HTTP) |

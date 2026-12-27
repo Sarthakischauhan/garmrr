@@ -1,12 +1,11 @@
-"""What the agent can read and run for one review: a hosted sandbox, a local snapshot or only the diff."""
+"""What the agent can read and run for one review: a sandbox it was given, a local snapshot or only the diff."""
 
 import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 
 from garmrr.agent.models.diff import changes, patch_lines
-from garmrr.agent.sandbox.docker import lazy_shell
 from garmrr.agent.settings import policy
 from garmrr.agent.tools.files import RepoTools, resolve
 
@@ -52,16 +51,14 @@ def local(pr):
 
 @asynccontextmanager
 async def open_codebase(pr, files, sandbox=None):
-    async with AsyncExitStack() as stack:
-        codebase = None
-        try:
-            if sandbox:
-                await sandbox.open()
-                codebase = Codebase(sandbox.text, shell=sandbox.bash, lost=lambda: sandbox.lost)
-            elif repo := local(pr):
-                shell = await stack.enter_async_context(lazy_shell(repo))
-                codebase = Codebase(partial(asyncio.to_thread, repo.text), repo.tools(), shell)
-        except Exception as error:
-            print("codebase unavailable", type(error).__name__, flush=True)
-        wanted = sandbox or pr.get("snapshot")
-        yield codebase or PatchCodebase(changes(files)[0], NO_CONTEXT if wanted else None)
+    codebase = None
+    try:
+        if sandbox:
+            await sandbox.open()
+            codebase = Codebase(sandbox.text, shell=sandbox.bash, lost=lambda: sandbox.lost)
+        elif repo := local(pr):
+            codebase = Codebase(partial(asyncio.to_thread, repo.text), repo.tools())
+    except Exception as error:
+        print("codebase unavailable", type(error).__name__, flush=True)
+    wanted = sandbox or pr.get("snapshot")
+    yield codebase or PatchCodebase(changes(files)[0], NO_CONTEXT if wanted else None)

@@ -1,7 +1,7 @@
 import subprocess
 import unittest
 
-from garmrr.agent.sandbox.shell import bounded
+from garmrr.sandbox.shell import bounded
 
 
 def run(command, seconds=5):

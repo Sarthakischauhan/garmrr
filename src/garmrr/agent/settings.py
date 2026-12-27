@@ -1,4 +1,4 @@
-"""What the agent may use: its model, where it may run code and the limits in runs.yaml. A repository cannot change these."""
+"""What the agent may use: its model and the limits in runs.yaml. A repository cannot change these."""
 
 import logging
 import os
@@ -21,14 +21,12 @@ def provider_key_name(provider, values):
 
 class Settings(BaseModel):
     model: str = "openai:gpt-5.4-mini"
-    backend: str = Field(default="snapshot", pattern="^(snapshot|docker|sprites)$")
     session_dir: Path | None = None
 
     @classmethod
     def load(cls):
         return cls(
             model=os.getenv("REVIEW_MODEL") or policy().defaults.model_id,
-            backend=os.getenv("EXECUTION_BACKEND", "snapshot"),
             session_dir=os.getenv("SESSION_DIR") or None,
         )
 

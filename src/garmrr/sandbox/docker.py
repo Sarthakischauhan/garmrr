@@ -1,4 +1,7 @@
-"""Disposable containers for reviews whose source is on this host. No mounts and no host shell."""
+"""A disposable container for a review whose source is on this host. No mounts and no host shell.
+
+It starts with the first command. A command that asks for a fresh copy gets a new container.
+"""
 
 import asyncio
 import io
@@ -8,8 +11,7 @@ import tarfile
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 
-from garmrr.agent.sandbox.shell import bounded
-from garmrr.agent.settings import Settings, policy
+from garmrr.sandbox.shell import bounded
 
 UPLOAD = 100_000_000
 
@@ -82,27 +84,36 @@ def archive(repository):
     return stream.getvalue()
 
 
-@asynccontextmanager
-async def lazy_shell(repository):
-    if Settings.load().backend != "docker":
-        yield None
-        return
-    budget = policy().sandbox
-    remaining, run, lock = budget.commands, None, asyncio.Lock()
-    async with AsyncExitStack() as stack:
-        async def shell(command, fresh=False):
-            nonlocal remaining, run
-            async with lock:
-                if remaining == 0:
-                    raise RuntimeError("Sandbox command budget exhausted")
-                if remaining is not None:
-                    remaining -= 1
-                if fresh and run is not None:
-                    await stack.aclose()
-                    run = None
-                if run is None:
-                    data = await asyncio.to_thread(archive, repository)
-                    run = await stack.enter_async_context(docker_shell(data, budget))
-                return await run(command)
+class Sandbox:
+    lost = False
 
-        yield shell
+    def __init__(self, limits, source):
+        self.limits, self.source = limits, source
+        self.remaining, self.run = limits.commands, None
+        self.stack, self.lock = AsyncExitStack(), asyncio.Lock()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.stack.aclose()
+
+    async def open(self):
+        return self
+
+    async def text(self, path, revision):
+        return await asyncio.to_thread(self.source.text, path, revision)
+
+    async def bash(self, command, fresh=False):
+        async with self.lock:
+            if self.remaining == 0:
+                raise RuntimeError("Sandbox command budget exhausted")
+            if self.remaining is not None:
+                self.remaining -= 1
+            if fresh and self.run is not None:
+                await self.stack.aclose()
+                self.run = None
+            if self.run is None:
+                data = await asyncio.to_thread(archive, self.source)
+                self.run = await self.stack.enter_async_context(docker_shell(data, self.limits))
+            return await self.run(command)

@@ -11,9 +11,10 @@ from core_harness import Checkpoint
 
 from evals.replay import write_tree
 from garmrr.agent.addons.journal import Checkpoints
-from garmrr.agent.sandbox.docker import lazy_shell
+from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.files import RepoTools
 from garmrr.agent.tracing import span
+from garmrr.sandbox.docker import Sandbox
 
 
 class Adapters(unittest.IsolatedAsyncioTestCase):
@@ -57,15 +58,18 @@ class Adapters(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record.events[0].attributes["exception.type"], "ValueError")
         provider.shutdown()
 
-    @patch.dict(os.environ, EXECUTION_BACKEND="docker")
-    @patch("garmrr.agent.sandbox.docker.docker", new_callable=AsyncMock)
+    @patch("garmrr.sandbox.docker.docker", new_callable=AsyncMock)
     async def test_container_starts_on_first_command_without_excluded_files(self, docker):
         with TemporaryDirectory() as directory:
             head = write_tree(Path(directory) / "head", {"a": "ok", "secret": "excluded"})
             base = write_tree(Path(directory) / "base", {"a": "old"})
-            async with lazy_shell(RepoTools(head, base, exclude=["secret"])) as shell:
+            async with Sandbox(SandboxLimits(commands=1), RepoTools(head, base, exclude=["secret"])) as sandbox:
+                await sandbox.open()
+                self.assertEqual(await sandbox.text("a", "base"), ["old"])
                 docker.assert_not_called()
-                await shell("cat a")
+                await sandbox.bash("cat a")
+                with self.assertRaisesRegex(RuntimeError, "budget"):
+                    await sandbox.bash("cat a")
         start, upload, _, cleanup = docker.await_args_list
         self.assertIn("--network=none", start.args)
         self.assertEqual(cleanup.args[:2], ("rm", "-f"))

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sprites import NetworkPolicy, PolicyRule
 
-from garmrr.server.adapters.sandbox.sprites import create_sprite, sweep
+from garmrr.sandbox.sprites import create_sprite, sweep
 
 
 class SpriteTests(unittest.IsolatedAsyncioTestCase):

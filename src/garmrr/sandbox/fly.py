@@ -14,9 +14,8 @@ from contextlib import AsyncExitStack, nullcontext, suppress
 from fnmatch import fnmatchcase
 from importlib.resources import files
 
-from garmrr.agent.sandbox.shell import bounded
-from garmrr.agent.settings import policy
-from garmrr.server.adapters.sandbox.sprites import create_sprite, reap
+from garmrr.sandbox.shell import bounded
+from garmrr.sandbox.sprites import create_sprite, reap
 
 HOME = "/home/sprite/garmrr"
 CLONE_SECONDS = 300
@@ -26,14 +25,14 @@ log = logging.getLogger(__name__)
 
 
 class Sandbox:
-    def __init__(self, repository, base, head, exclude=(), paths=(), token=nullcontext, read=None):
+    def __init__(self, limits, repository, base, head, exclude=(), paths=(), token=nullcontext, read=None):
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository) or ".." in repository:
             raise ValueError("Invalid repository")
         if not all(re.fullmatch("[0-9a-f]{40,64}", sha) for sha in (base, head)):
             raise ValueError("Invalid revision")
         self.source = dict(url=f"https://github.com/{repository}.git", base=base, head=head,
                            exclude=list(exclude), paths=list(paths))
-        self.token, self.read = token, read
+        self.limits, self.token, self.read = limits, token, read
         self.texts = {}
         self.stack = AsyncExitStack()
         self.lock = asyncio.Lock()
@@ -75,9 +74,9 @@ class Sandbox:
         return self
 
     async def start(self):
-        sprite = self.sprite = await self.stack.enter_async_context(create_sprite(policy().sandbox.workspace_seconds))
+        sprite = self.sprite = await self.stack.enter_async_context(create_sprite(self.limits.workspace_seconds))
         await sprite.run("mkdir", "-p", HOME)
-        await sprite.write(HOME + "/guest.py", files("garmrr.server.adapters.sandbox").joinpath("guest.py").read_bytes())
+        await sprite.write(HOME + "/guest.py", files("garmrr.sandbox").joinpath("guest.py").read_bytes())
         await sprite.write(HOME + "/request", json.dumps(self.source).encode())
         await sprite.allow_network("github.com")
         with self.token() as token:
@@ -94,7 +93,7 @@ class Sandbox:
             if fresh and self.dirty:
                 await self.undo()
             self.dirty = True
-            seconds = policy().sandbox.command_seconds
+            seconds = self.limits.command_seconds
             if len(command.encode()) > ARGUMENT:
                 await self.sprite.write(HOME + "/command", command.encode())
                 command = f". {HOME}/command"
