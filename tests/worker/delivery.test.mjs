@@ -232,3 +232,31 @@ test("lease rejects oversized bodies, malformed JSON, and missing scope", async 
   assert.equal(ok.status, 200);
   assert.equal(forwarded, 1);
 });
+
+test("a mention anywhere in a comment is passed on, its words are not", async () => {
+  const messages = [];
+  const env = {WEBHOOK_SECRET: "github", QUEUE_SECRET: "queue", BACKEND_URL: "https://example.invalid",
+               REVIEWS: {send: async msg => messages.push(msg)}};
+  for (const text of ["I am not sure about the private lock, @Garmrr what do you think?", "I am not sure about the private lock"]) {
+    const body = JSON.stringify({action:"created", installation:{id:1}, repository:{full_name:"o/r"},
+                                 issue:{number:2, pull_request:{}}, comment:{body:text, author_association:"OWNER", user:{type:"User"}}});
+    await worker.fetch(new Request("https://worker.invalid/webhook", {method: "POST", body, headers: {
+      "X-Hub-Signature-256": sign("github", body), "X-GitHub-Event":"issue_comment", "X-GitHub-Delivery":"abc"}}), env);
+  }
+  assert.deepEqual(messages.map(m => m.payload.comment.type), ["question", "comment"]);
+  assert.ok(!JSON.stringify(messages).includes("private"));
+});
+
+test("only a comment that asks for a review shows up as a queued one", async () => {
+  for (const [text, shown] of [["/garmrr", 1], ["@garmrr full check auth", 1], ["@Garmrr[bot], review", 1], ["/garmr sniff!", 1],
+                               ["@garmrr why is this slow?", 0], ["@garmrr walk me through it", 0], ["@garmrr pause", 0], ["/garmrrx", 0]]) {
+    const noted = [];
+    const env = {WEBHOOK_SECRET: "github", QUEUE_SECRET: "queue", BACKEND_URL: "https://example.invalid", REVIEWS: {send: async () => {}},
+                 OWNERS: {getByName: () => ({fetch: async (_, {body}) => noted.push(JSON.parse(body).action)})}};
+    const body = JSON.stringify({action:"created", installation:{id:1}, repository:{full_name:"o/r"},
+                                 issue:{number:2, pull_request:{}}, comment:{body:text, author_association:"OWNER", user:{type:"User"}}});
+    await worker.fetch(new Request("https://worker.invalid/webhook", {method: "POST", body, headers: {
+      "X-Hub-Signature-256": sign("github", body), "X-GitHub-Event":"issue_comment", "X-GitHub-Delivery":"abc"}}), env);
+    assert.equal(noted.length, shown, text);
+  }
+});

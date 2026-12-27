@@ -12,11 +12,10 @@ import httpx
 from garmrr.agent.agent import OutOfQuota, run
 from garmrr.agent.models.text import out_of_quota, reason
 from garmrr.server.adapters.coordinator import Lease
-from garmrr.server.adapters.github.pull_request import PullRequest
-from garmrr.server.repositories.reviews import Reviews
-from garmrr.server.services import failures, jobs, threads
+from garmrr.server.models.job import Job
+from garmrr.server.services import failures, jobs
 
-JOB, SHA = (1, "o/r", 2, "review"), "a" * 40
+JOB, SHA = Job(1, "o/r", 2, "review"), "a" * 40
 SPENT = "Your API key has reached its configured spend limit."
 
 
@@ -54,14 +53,14 @@ class Reports(unittest.TestCase):
     def test_the_comment_gives_the_reason_and_the_way_out(self):
         self.report("a", why="quota")
         self.report("b", why="something new")
-        self.report("c", why="quota", kind="chat")
+        self.report("c", why="quota", kind="question")
         quota, other, chat = (c["body"] for c in self.comments)
         self.assertIn("couldn't finish this review", quota)
         self.assertIn("out of quota", quota)
         self.assertIn("`/garmrr`", quota)
         self.assertIn("failed three times", other)
         self.assertNotIn("something new", other)
-        self.assertIn("send the reply again", chat)
+        self.assertIn("ask again in a new comment", chat)
 
     def test_nobody_is_told_about_a_result_nobody_waits_for(self):
         self.report(publish="false")
@@ -101,22 +100,6 @@ class Quota(unittest.IsolatedAsyncioTestCase):
                     self.assertRaises(RuntimeError) as caught:
                 await run("openai:gpt-6.1-terra", "", {})
             self.assertIs(type(caught.exception), kind)
-
-    async def test_a_reply_without_quota_fails_the_job(self):
-        ann = dict(login="ann", type="User")
-        comments = [dict(id=1, user={"login": "app[bot]"}, body="**Bug**", path="a.py"),
-                    dict(id=2, in_reply_to_id=1, user=ann, author_association="OWNER", body="why?")]
-        pr = dict(state="open", draft=False, title="t", head={"sha": SHA})
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, BOT_LOGIN="app[bot]", STATE_DB=root + "/db"), \
-                patch.object(threads, "current_code", return_value=None), jobs.connect() as db:
-            for error in (OutOfQuota(SPENT), RuntimeError("Bad request")):
-                with patch.object(threads.agent, "answer", side_effect=error):
-                    run = threads.answer(PullRequest(None, "o/r", 2), Reviews(db), pr, True, comments)
-                    if isinstance(error, OutOfQuota):
-                        with self.assertRaises(OutOfQuota):
-                            await run
-                    else:
-                        await run
 
     async def release(self, error):
         sent = []

@@ -95,10 +95,11 @@ const ask = (env, installation, repo, number, message) => env.OWNERS.getByName(`
   .fetch("https://owner.internal/", {method: "POST", body: JSON.stringify(message)});
 
 const reviewed = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
+const command = /^[/@]garmrr?(?:\[bot\])?[.,!?:]*(?:\s+(?:review|full)\b|\s+(?:fetch|sniff)[.,!?:]*$|$)/i;
 
 function asksForReview({event, payload}) {
   if (event === "pull_request") return reviewed.has(payload.action);
-  return payload.action === "created" && /^[/@]garmrr?\b/i.test(payload.comment?.body ?? "");
+  return payload.action === "created" && command.test(payload.comment?.body ?? "");
 }
 
 // Tells the pull request's owner what waits in the Queue. Only the review queue page reads it, so it never fails an event.

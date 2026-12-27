@@ -108,7 +108,7 @@ class ConfigTests(unittest.TestCase):
             (0, False, False, []),
         )
         self.assertEqual(commands(said("/garmrrx", "see /garmrr"))[0], 0)
-        self.assertEqual(commands(said("/garmrr update the verdict"))[:2], (1, False))
+        self.assertEqual(commands(said("/garmrr update the verdict"))[:2], (0, False))
         self.assertEqual(commands(said("/garmrr full review the PR"))[:2], (1, True))
         self.assertTrue(commands(said("/garmrr pause, please"))[2])
         first, second = said("/garmrr full", "/garmrr")
@@ -116,23 +116,24 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(commands([first, second])[:2], (1, True))
         self.assertEqual(commands(said("/garmr full"))[:2], (1, True))
 
-    def test_a_mention_is_a_command_except_when_it_talks_about_a_finding(self):
-        for body, conversation, thread in (
-            ("@garmrr", True, True),
-            ("@garmrr full", True, True),
-            ("@garmrr, sniff!", True, True),
-            ("@Garmrr[bot] pause", True, True),
-            ("@garmrr why is this a bug?", True, False),
-            ("/garmrr why is this a bug?", True, True),
-            ("@garmr full", False, False),
-            ("@garmrrx", False, False),
-            ("thanks @garmrr", False, False),
-            ("", False, False),
-            (None, False, False),
+    def test_only_known_words_are_commands(self):
+        for body, expected in (
+            ("@garmrr", True),
+            ("@garmrr full", True),
+            ("@garmrr, sniff!", True),
+            ("@Garmrr[bot] pause", True),
+            ("@garmrr why is this a bug?", False),
+            ("/garmrr why is this a bug?", False),
+            ("@garmrr review the retries", True),
+            ("@garmrr walk me through this", False),
+            ("@garmr full", False),
+            ("@garmrrx", False),
+            ("thanks @garmrr", False),
+            ("", False),
+            (None, False),
         ):
             with self.subTest(body):
-                self.assertEqual(is_command(dict(body=body)), conversation)
-                self.assertEqual(is_command(dict(body=body, in_reply_to_id=3)), thread)
+                self.assertEqual(is_command(dict(body=body)), expected)
         self.assertEqual(focus("@garmrr, full: check the cache"), "check the cache")
 
     def test_focus(self):

@@ -1,5 +1,6 @@
 """Instant end-to-end product and regression tests over real HTTP, HMAC, JWT, SQLite, and tools."""
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -9,10 +10,13 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
+from core_ai import ModelRegistry
+from core_ai.types import StreamEvent
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
@@ -321,7 +325,7 @@ class LocalPlatform:
             "user": {"login": login, "type": "Bot" if login == BOT_LOGIN else "User"},
             "author_association": assoc,
             "body": body,
-            "created_at": f"2026-12-25T12:00:{cid % 60:02d}Z",
+            "created_at": (datetime.now(UTC) - timedelta(hours=1) + timedelta(seconds=cid)).isoformat(),
             "reactions": {},
         }
         self.issue_comments.append(comment)
@@ -647,39 +651,190 @@ class InstantE2ERegressionTests(unittest.TestCase):
         self.assertIn(sha2, overview)
         self.assertIn("**Checked**\n\n- Empty cart in `cart.py`: returns 0\n", overview)
 
+    def ask(self, body, delivery, agent, parent=None):
+        if parent:
+            self.platform.add_diff_reply(parent, "alice", body, assoc="OWNER")
+        else:
+            self.platform.add_issue_comment("alice", body)
+        with played(agent):
+            self.deliver_until_done(*self.payload_for(body, parent), delivery)
+
+    def replies(self):
+        return [c["body"] for c in self.platform.issue_comments if "garmrr-answer" in c["body"]]
+
+    def test_e2e_a_question_gets_an_answer_and_no_review(self):
+        seen = []
+
+        async def agent(model, system, data, tools, limits):
+            seen.append((system, data, {t.name for t in tools}))
+            return {"output_text": "No, `cart.py:2` still takes a list.", "tool_calls": [], "usage": {}}
+
+        self.ask("Before I merge, @garmrr does this break old clients?", "ask-1", agent)
+        (system, data, tools), = seen
+        self.assertEqual(data["ask"]["request"], "Before I merge, @garmrr does this break old clients?")
+        self.assertTrue(data["patches"])
+        self.assertLessEqual({"read_diff", "codemode", "report", "finish"}, tools)
+        self.assertIn("Your final message is posted as the reply", system)
+        reply, = self.replies()
+        self.assertTrue(reply.endswith("No, `cart.py:2` still takes a list."))
+        self.assertEqual((self.platform.reviews, len(self.platform.issue_comments)), ([], 2))
+        asked = self.platform.issue_comments[0]
+        self.assertEqual([r["content"] for r in self.platform.reactions[asked["id"]]], ["hooray"])
+
+        async def follow_up(model, system, data, tools, limits):
+            seen.append(data["ask"]["thread"])
+            return {"output_text": "The mobile app.", "tool_calls": [], "usage": {}}
+
+        self.ask("@garmrr which clients did you check?", "ask-2", follow_up)
+        self.assertEqual([m["who"] for m in seen[1]], ["alice", "garmrr"])
+        self.assertIn("still takes a list", seen[1][1]["body"])
+
+    def test_e2e_the_push_is_still_reviewed_after_a_question(self):
+        async def agent(model, system, data, tools, limits):
+            return {"output_text": "Yes.", "tool_calls": [], "usage": {}}
+
+        self.ask("@garmrr is it ready?", "ask-1", agent)
+        reviewed = []
+
+        async def reviewer(model, system, data, tools, limits):
+            reviewed.append((system, data))
+            return {"output_text": "ok", "tool_calls": [], "usage": {}}
+
+        with played(reviewer):
+            self.deliver_until_done("pull_request", self.pr_payload("opened"), "push-1")
+        (system, data), = reviewed
+        self.assertNotIn("ask", data)
+        self.assertNotIn("Someone on the team is talking to you", system)
+
+    def test_e2e_the_agent_reviews_when_that_is_what_was_asked(self):
+        async def agent(model, system, data, tools, limits):
+            by_name = {t.name: t for t in tools}
+            self.assertEqual(await by_name["finish"].execute(sink=None, args={
+                "review": "Averages the cart.", "checked": ["Empty cart in `cart.py`: divides by zero"]}), "accepted")
+            return {"output_text": "Checked it again, nothing new.", "tool_calls": [], "usage": {}}
+
+        self.ask("@garmrr take another look at the whole thing", "ask-1", agent)
+        overview, = [c["body"] for c in self.platform.issue_comments if "Averages the cart." in c["body"]]
+        self.assertIn(self.platform.pr["head"]["sha"], overview)
+        self.assertTrue(self.replies()[0].endswith("Checked it again, nothing new."))
+        with patch("garmrr.agent.agent.run", side_effect=AssertionError("this commit was just reviewed")):
+            self.deliver_until_done("pull_request", self.pr_payload("synchronize"), "push-1")
+
+    def test_e2e_drafts_and_closed_pull_requests_get_answers_only(self):
+        tools_seen = []
+
+        async def agent(model, system, data, tools, limits):
+            tools_seen.append({t.name for t in tools})
+            return {"output_text": "Yes.", "tool_calls": [], "usage": {}}
+
+        self.platform.pr["draft"] = True
+        self.ask("@garmrr is the plan sound?", "ask-1", agent)
+        self.platform.pr.update(draft=False, state="closed")
+        self.ask("@garmrr why did we do this?", "ask-2", agent)
+        self.assertEqual(len(self.replies()), 2)
+        for tools in tools_seen:
+            self.assertFalse(tools & {"report", "finish"})
+
     def test_e2e_multi_turn_thread_reply_preserves_reviewer_role(self):
-        root_finding = self.platform.add_finding_comment(
-            path="cart.py", line=2, body="ZeroDivisionError on empty cart", commit=self.platform.pr["head"]["sha"]
-        )
-        self.platform.add_diff_reply(root_finding["id"], "alice", "Can items ever be empty?", assoc="OWNER")
+        finding = self.platform.add_finding_comment(
+            path="cart.py", line=2, body="ZeroDivisionError on empty cart", commit=self.platform.pr["head"]["sha"])
+        threads = []
 
-        seen_threads = []
+        async def agent(model, system, data, tools, limits):
+            threads.append(data["ask"])
+            return {"output_text": f"Answer #{len(threads)}", "tool_calls": [], "usage": {}}
 
-        async def fake_answer(model, payload):
-            seen_threads.append(payload["thread"])
-            return f"Answer #{len(seen_threads)}: yes, callers pass empty lists."
+        self.ask("Can items ever be empty?", "chat-1", agent, parent=finding["id"])
+        self.ask("Where is that caller?", "chat-2", agent, parent=finding["id"])
+        self.assertEqual([[m["who"] for m in t["thread"]] for t in threads], [["garmrr"], ["garmrr", "alice", "garmrr"]])
+        self.assertEqual((threads[1]["path"], threads[1]["request"]), ("cart.py", "Where is that caller?"))
+        self.assertEqual((self.platform.reviews, self.platform.issue_comments), ([], []))
 
-        chat_payload = {
-            "action": "created",
-            "installation": {"id": 1},
-            "repository": {"full_name": self.platform.repo},
-            "pull_request": {"number": self.platform.number},
-            "comment": {
-                "user": {"type": "User"},
-                "author_association": "OWNER",
-                "in_reply_to_id": root_finding["id"],
-                "body": "Can items ever be empty?",
-            },
-        }
-        with patch("garmrr.server.services.threads.agent.answer", side_effect=fake_answer):
-            self.deliver_until_done("pull_request_review_comment", chat_payload, "deliv-chat-1")
-            self.platform.add_diff_reply(root_finding["id"], "alice", "Where is that caller?", assoc="OWNER")
-            chat_payload["comment"]["body"] = "Where is that caller?"
-            self.deliver_until_done("pull_request_review_comment", chat_payload, "deliv-chat-2")
+    def steer(self, start, more, say, parent=None):
+        """Deliver start, write a second comment while the agent works, and return what each turn of the agent saw."""
+        turns, second = [], self.payload_for(more, parent)
+        test = self
 
-        self.assertEqual(len(seen_threads), 2)
-        self.assertEqual([m["role"] for m in seen_threads[0]], ["reviewer", "user"])
-        self.assertEqual([m["role"] for m in seen_threads[1]], ["reviewer", "user", "reviewer", "user"])
+        class Provider:
+            async def stream(self, model, messages, tools=None, **options):
+                turns.append(messages[-1].content)
+                if len(turns) == 1:
+                    if parent:
+                        test.platform.add_diff_reply(parent, "alice", more, assoc="OWNER")
+                    else:
+                        test.platform.add_issue_comment("alice", more)
+                    res = await asyncio.to_thread(test.post_job, *second, "steer-2")
+                    test.assertEqual(res.status_code, 202)
+                    await asyncio.sleep(2)
+                yield StreamEvent(type="text_delta", delta=say[min(len(turns), len(say)) - 1])
+                yield StreamEvent(type="usage", prompt_tokens=10, completion_tokens=1, total_tokens=11)
+                yield StreamEvent(type="done")
+
+            async def aclose(self):
+                pass
+
+        registry = ModelRegistry()
+        registry.register("openai", Provider())
+        with patch("core_ai.build_default_registry", return_value=registry):
+            self.deliver_until_done(*start, "steer-1")
+            self.deliver_until_done(*second, "steer-2")
+        return turns
+
+    def payload_for(self, body, parent=None):
+        base = {"action": "created", "installation": {"id": 1}, "repository": {"full_name": self.platform.repo},
+                "comment": {"user": {"type": "User"}, "author_association": "OWNER", "body": body[:24],
+                            "in_reply_to_id": parent, "type": "question" if "@garmrr" in body else "comment"}}
+        if parent:
+            return "pull_request_review_comment", dict(base, pull_request={"number": self.platform.number})
+        return "issue_comment", dict(base, issue={"number": self.platform.number, "pull_request": {}})
+
+    def test_e2e_a_second_comment_joins_the_answer_in_progress(self):
+        self.platform.add_issue_comment("alice", "@garmrr is this safe?")
+        turns = self.steer(self.payload_for("@garmrr is this safe?"), "@garmrr only on Postgres I mean", ["Yes.", "On Postgres, yes."])
+        self.assertEqual(len(turns), 2)
+        self.assertIn("only on Postgres I mean", turns[1])
+        reply, = self.replies()
+        self.assertEqual(reply.count("garmrr-answer"), 2)
+        self.assertTrue(reply.endswith("On Postgres, yes."))
+        for comment in [c for c in self.platform.issue_comments if c["user"]["login"] == "alice"]:
+            self.assertEqual([r["content"] for r in self.platform.reactions[comment["id"]]], ["hooray"])
+
+    def test_e2e_a_question_during_an_automatic_review_is_answered_by_it(self):
+        turns = self.steer(("pull_request", self.pr_payload("opened")), "@garmrr does it handle empty carts?", ["Averages.", "No, it divides by zero."])
+        self.assertEqual(len(turns), 2)
+        reply, = self.replies()
+        self.assertTrue(reply.endswith("No, it divides by zero."))
+        overview, = [c["body"] for c in self.platform.issue_comments if self.platform.pr["head"]["sha"] in c["body"]]
+        self.assertNotIn("divides by zero", overview)
+
+    def test_e2e_a_question_somewhere_else_gets_a_run_of_its_own(self):
+        finding = self.platform.add_finding_comment(path="cart.py", line=2, body="Bug", commit=self.platform.pr["head"]["sha"])
+        self.platform.add_issue_comment("alice", "@garmrr is this safe?")
+        turns = self.steer(self.payload_for("@garmrr is this safe?"), "Why?", ["Yes.", "Because."], parent=finding["id"])
+        self.assertEqual((len(turns), "while you were working" in turns[1]), (2, False))
+        self.assertTrue(self.replies()[0].endswith("Yes."))
+        self.assertTrue(self.platform.diff_comments[-1]["body"].endswith("Because."))
+
+    def test_e2e_a_failed_question_is_tried_again(self):
+        async def down(model, system, data, tools, limits):
+            raise RuntimeError("down")
+
+        async def agent(model, system, data, tools, limits):
+            return {"output_text": "Yes.", "tool_calls": [], "usage": {}}
+
+        with self.assertRaises(AssertionError), patch.object(self, "deliver_until_done", side_effect=AssertionError):
+            self.ask("@garmrr is it safe?", "ask-1", down)
+        from garmrr.server.repositories.database import connect
+        from garmrr.server.services.pull_request import handle
+        job = (1, self.platform.repo, self.platform.number, "question")
+        with connect() as db:
+            with played(down), self.assertRaises(RuntimeError):
+                asyncio.run(handle(db, job))
+            self.assertEqual(self.replies(), [])
+            for _ in range(2):
+                with played(agent):
+                    asyncio.run(handle(db, job))
+        self.assertEqual(len(self.replies()), 1)
 
     def test_e2e_feedback_learning_ignores_bot_replies_and_orphan_withdrawals(self):
         sha = self.platform.pr["head"]["sha"]

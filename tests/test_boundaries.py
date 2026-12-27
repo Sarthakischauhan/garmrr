@@ -111,7 +111,7 @@ class Boundaries(unittest.TestCase):
 
     def test_scanner_sees_imports(self):
         imported = {targets(t, a) for t, a, _ in self.modules["garmrr.server.services.pull_request"]}
-        self.assertLessEqual({"garmrr.server.services.review", "garmrr.server.services.threads"}, imported)
+        self.assertLessEqual({"garmrr.server.services.review", "garmrr.server.services.conversation"}, imported)
 
     def test_the_package_is_an_agent_a_sandbox_a_server_and_a_command(self):
         held = {p.name for p in (SRC / "garmrr").iterdir() if p.name != "__pycache__"}

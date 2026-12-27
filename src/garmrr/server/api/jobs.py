@@ -11,7 +11,7 @@ import time
 from fastapi import APIRouter, Request, Response
 
 from garmrr.server.adapters.github.auth import allowed
-from garmrr.server.models.commands import TRUSTED, is_command
+from garmrr.server.models.commands import TRUSTED, is_ask, is_command
 from garmrr.server.models.job import Job
 from garmrr.server.services import jobs
 from garmrr.server.services.pull_request import handle
@@ -37,12 +37,18 @@ def route(event, payload):
     comment = payload.get("comment") or {}
     if payload.get("action") != "created" or (comment.get("user") or {}).get("type") == "Bot":
         return None
-    command = comment.get("author_association") in TRUSTED and is_command(comment)
-    if event == "issue_comment" and command and "pull_request" in (payload.get("issue") or {}):
-        return Job(installation, repo, payload["issue"]["number"], "review")
-    if event == "pull_request_review_comment" and (command or comment.get("in_reply_to_id")):
-        return Job(installation, repo, payload["pull_request"]["number"], "review" if command else "chat")
-    return None
+    if comment.get("author_association") not in TRUSTED:
+        return None
+    kind = "review" if is_command(comment) else "question" if comment.get("type") == "question" or is_ask(comment) else "comment"
+    if event == "issue_comment" and "pull_request" in (payload.get("issue") or {}):
+        number = payload["issue"]["number"]
+    elif event == "pull_request_review_comment":
+        number = payload["pull_request"]["number"]
+    else:
+        return None
+    if kind == "comment" and not comment.get("in_reply_to_id"):
+        return None
+    return Job(installation, repo, number, kind)
 
 
 @router.post("/jobs")

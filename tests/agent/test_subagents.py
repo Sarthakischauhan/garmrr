@@ -33,8 +33,8 @@ class Models:
         self.seen.append(dict(name=name, model=model, tools=[t["function"]["name"] if "function" in t else t["name"] for t in tools or ()],
                               messages=[m.model_dump(mode="json") for m in messages], options=options))
         step = self.scripts[name][turn]
-        if step == "hang":
-            await asyncio.sleep(30)
+        if step in ("hang", "Nobody, slowly."):
+            await asyncio.sleep(30 if step == "hang" else 1)
         if isinstance(step, str):
             yield StreamEvent(type="text_delta", delta=step)
         else:
@@ -55,16 +55,16 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             write_tree(self.root / "r" / name, {"cart.py": "x = 2\n"})
         self.enterContext(patch.dict(os.environ, SNAPSHOT_ROOT=str(self.root), SESSION_DIR=str(self.root / "sessions")))
 
-    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, skills=None, **scripts):
+    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, skills=None, ask=None, listen=None, **scripts):
         config = self.root / f"{abs(hash(policy))}.yaml"
         config.write_text(policy)
         self.models, registry, self.log = Models(**scripts), ModelRegistry(), io.StringIO()
         registry.register("fake", self.models)
         named = {n: Profile(n, f"I am {n}.", f"About {n}", **(profiles or {}).get(n, {})) for n in BUNDLED}
-        pr = dict(title="t", profiles=named, skills=skills, snapshot={"head": "r/head", "base": "r/base"})
+        pr = dict(title="t", state="open", draft=False, ask=ask, profiles=named, skills=skills, snapshot={"head": "r/head", "base": "r/base"})
         with patch("core_ai.build_default_registry", return_value=registry), contextlib.redirect_stderr(self.log), \
                 patch.dict(os.environ, GARMRR_RUN_CONFIG=str(config)):
-            return await review_files(pr, FILES, seconds=seconds, model="fake:lead")
+            return await review_files(pr, FILES, seconds=seconds, model="fake:lead", listen=listen)
 
     def said(self, turn):
         messages = [s for s in self.models.seen if s["name"] == "reviewer"][turn]["messages"]
@@ -107,6 +107,53 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(helper["messages"][1]["content"], "Does anyone rely on x being 1?")
         self.assertRegex(helper["messages"][0]["content"], r"(?s)^You help with the review.*# Changed files\n\n- cart.py\n- big.py$")
         self.assertEqual([h["profile"] for h in report["session"]["helpers"]], ["helper"])
+
+    async def test_a_question_takes_whatever_it_needs_and_the_last_words_are_the_reply(self):
+        report = await self.review(
+            ask=dict(request="Who relies on x?", thread=[]),
+            reviewer=[[("spawn_agent", dict(prompt="Who reads x?")), ("search_code", dict(query="x"))], "Waiting for the helper.",
+                      "Nobody does, `cart.py:1` is the only place."],
+            helper=[[("read_file", dict(path="cart.py"))], "Only cart.py."])
+        lead = [s for s in self.models.seen if s["name"] == "reviewer"]
+        self.assertIn("Only cart.py.", lead[-1]["messages"][-1]["content"])
+        self.assertLessEqual({"search_code", "codemode", "spawn_agent", "message_agent", "report", "finish"}, set(lead[0]["tools"]))
+        self.assertEqual(json.loads(lead[0]["messages"][1]["content"])["ask"]["request"], "Who relies on x?")
+        self.assertEqual((report["reply"], report["review"], report["finished"]),
+                         ("Nobody does, `cart.py:1` is the only place.", None, False))
+
+    async def test_what_people_add_reaches_the_agent_while_it_waits_for_a_helper(self):
+        async def listen(send):
+            while not any(s["name"] == "helper" for s in self.models.seen):
+                await asyncio.sleep(0.01)
+            await send(7, dict(request="Only cart.py, please"))
+            await asyncio.sleep(30)
+
+        report = await asyncio.wait_for(self.review(
+            ask=dict(request="Who relies on x?", thread=[]), listen=listen, helper=["Nobody, slowly."],
+            reviewer=[[("spawn_agent", dict(prompt="Who reads x?"))], "Waiting.", "Only that file, still waiting.", "In `cart.py`, nobody."]), 10)
+        lead = [s for s in self.models.seen if s["name"] == "reviewer"]
+        self.assertIn("Nobody, slowly.", lead[3]["messages"][-1]["content"])
+        last = lead[2]["messages"][-1]
+        self.assertEqual(last["role"], "user")
+        self.assertIn("Only cart.py, please", last["content"])
+        self.assertEqual((report["heard"], report["reply"]), ([7], "In `cart.py`, nobody."))
+
+    async def test_a_review_that_heard_someone_ends_with_a_reply_and_still_has_its_review(self):
+        async def listen(send):
+            await send(7, dict(request="Is x safe?"))
+
+        report = await self.review(listen=listen, reviewer=[
+            [("read_diff", dict(path="cart.py"))], [("finish", dict(review="Sets x.", checked=["Callers: none"]))], "Yes, it is safe."])
+        self.assertEqual((report["heard"], report["reply"]), ([7], "Yes, it is safe."))
+        self.assertTrue(report["review"].startswith("Sets x."))
+
+    async def test_what_the_agent_never_saw_is_not_counted_as_heard(self):
+        async def listen(send):
+            await asyncio.sleep(30)
+
+        report = await self.review(listen=listen, reviewer=["Done."])
+        self.assertEqual((report["heard"], report["reply"]), ([], None))
+        self.assertFalse([t for t in asyncio.all_tasks() if t.get_coro().__name__ == "listen"])
 
     async def test_the_reviewer_can_write_to_a_helper_again(self):
         class Follow(Models):

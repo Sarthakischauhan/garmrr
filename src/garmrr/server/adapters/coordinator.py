@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import uuid
 from contextvars import ContextVar
@@ -39,6 +40,7 @@ class Lease:
         self.current = None
         self.until = 0
         self.reason = None
+        self.nudged = threading.Event()
         self.fields = dict(scope=f"{installation}:{repo.lower()}:{number}",
                            delivery=delivery, owner=uuid.uuid4().hex, kind=kind, sha=sha)
 

@@ -21,9 +21,11 @@ Only the team can give commands. Start a pull request comment, or a reply to a f
 | `/garmrr resume` | `walk` | Start them again |
 | `/garmrr help` | `speak` | List the commands |
 
-Add a question or what to look at after a review command, such as `/garmrr focus on error handling` or `@garmrr does this break old clients?`. That does not change what counts as a bug. garmrr reviews, and then replies in a new comment, or in the thread if you asked there, so GitHub notifies you. Questions that arrive during a review wait for the next one and get one reply together. A review has no web access, and the reply says so if the answer needs it.
+`review`, `full`, `pause` and `resume` can have more words after them. The others are commands only on their own, so `@garmrr help me understand this` and `@garmrr walk me through it` are requests.
 
-`@garmrr` works in place of `/garmrr`. Under a finding, `@garmrr` followed by anything but a command from the table is a question, so `@garmrr why?` gets an answer and starts no review.
+Say what to look at after `review` or `full`, such as `/garmrr review the error handling`. That does not change what counts as a bug. garmrr reviews, and then replies to you.
+
+`@garmrr` works in place of `/garmrr`.
 
 garmrr reacts with 👀 when it picks up a command and swaps it for 🎉 when it is done. 🎉 only means finished, not that the code is fine: the overview says that. If new commits interrupt the review, 👀 stays until the next one is posted. For commands in the main conversation this needs the Issues write permission.
 
@@ -31,11 +33,24 @@ garmrr reacts with 👀 when it picks up a command and swaps it for 🎉 when it
 
 Only files touched since the last reviewed commit are sent, and the details say `changed since <sha>`. After a force push, or if GitHub cannot compare the commits, the whole pull request is reviewed again. A finding that was already posted on a file is not repeated, even if the code has moved.
 
-## Questions
+## Ask it anything
 
-Reply to a finding to ask about it. garmrr answers in the thread, and says so when its comment was wrong.
+Mention `@garmrr` anywhere in a comment, or reply to one of its findings. It works in the main conversation, in any thread on the code, and on drafts and closed pull requests.
 
-- It answers the team on open pull requests that are not drafts: each reply once, and at most three per event.
+| You say | What it does |
+| --- | --- |
+| `@garmrr does this break old clients?` | Follows the callers and tells you |
+| `why?` under a finding | Checks its finding again, and says so if it was wrong |
+| `Not sure about this lock, @garmrr can you write a test for it?` | Writes one, runs it in the sandbox and shows you both |
+| `@garmrr check the retries again` | Checks that part, posts any bug on its line and tells you how it went |
+| `@garmrr can you go over all of this again` | Reviews the whole pull request and updates the verdict |
+
+It is the same agent that reviews, with the same sandbox, helpers, profiles, skills and outside services. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still reports a bug that it comes across on an open pull request.
+
+- You can add to a request or correct it while garmrr works, also during an automatic review. It takes that into account from its next step, and answers everything in one reply. A question in another thread waits for its own turn.
+- It reads the last 12 comments by the team and itself, so "that" and "why?" work.
+- It answers the team, each comment once and for a day after it was written. If it fails three times, it says so.
+- It cannot push commits, merge or browse the web.
 - A reply that only says "not an issue", "false positive", "won't fix" or "ignore" rejects the finding and gets no answer.
 - Links, mentions and HTML in an answer are shown as code or plain text.
 

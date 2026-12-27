@@ -21,8 +21,9 @@ SAME_MAKER = {"gemini": "google", "grok": "xai", "x-ai": "xai"}
 DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
-ANSWER, MOST_UNCONFIRMED = 4000, 2
+ANSWER, QUOTE, MOST_UNCONFIRMED = 4000, 500, 2
 NO_ANSWER = "I finished this review without an answer to that. To try again, ask in a new comment that starts with `/garmrr`."
+GAVE_UP = "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it."
 
 BLOCKED = "Fix the high findings before merging."
 NOT_RESOLVED = ("<sub>GitHub did not let Garmr resolve this conversation. The app needs the **Contents: Read and write** "
@@ -41,16 +42,17 @@ HELP = """Garmr knows these tricks. Start a PR comment or a reply to a finding w
 | `/garmrr resume` | `/garmrr walk` | Start them again |
 | `/garmrr help` | `/garmrr speak` | Show this list |
 
-Add a question or what to look at, such as `/garmrr focus on error handling`. Garmr reviews and replies to you.
+For anything else, just say it. Mention `@garmrr` in any comment or reply to a finding, such as `@garmrr does this break
+old clients?` or `@garmrr check the retry logic again`. Garmr reads the code, runs what it needs and replies. It starts a
+review only if you ask for one.
 
 `/garmrr` alone fetches too. `@garmrr` and `/garmr` work in its place."""
 
 
 def failure(kind, reason):
-    what, again = {
-        "review": ("finish this review", "comment `/garmrr`"),
-        "chat": ("answer a reply", "send the reply again"),
-    }[kind]
+    what, again = "answer you", "ask again in a new comment"
+    if kind == "review":
+        what, again = "finish this review", "comment `/garmrr`"
     if reason == "quota":
         why = f"The model account is out of quota. Add credit or raise its spend limit, then {again}."
     else:
@@ -66,9 +68,17 @@ def reply(text):
         return "\n".join(rows) or "I have no answer to this one."
 
 
+def quoted(questions):
+    return "\n>\n".join(f"> {guard(' '.join(redact(q).split())[:QUOTE])}" for q in questions)
+
+
 def answered(comment, questions, answer):
-    quote = "\n>\n".join(f"> {guard(' '.join(redact(q).split()))}" for q in questions)
-    return f"<!-- garmrr-answer:{comment} -->\n{quote}\n\n{answer or NO_ANSWER}"
+    return f"<!-- garmrr-answer:{comment} -->\n{quoted(questions)}\n\n{answer or NO_ANSWER}"
+
+
+def said(comments, questions, answer):
+    marks = "\n".join(f"<!-- garmrr-answer:{comment} -->" for comment in comments)
+    return "\n\n".join(filter(None, (marks, quoted(questions), reply(answer) if answer else GAVE_UP)))
 
 
 def settled(sha, finding, resolved, url):

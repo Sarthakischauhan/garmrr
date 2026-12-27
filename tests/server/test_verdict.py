@@ -378,8 +378,8 @@ class VerdictTests(unittest.TestCase):
         github = GitHub()
         replies = lambda: [c["body"] for c in github.said if "garmrr-answer" in c["body"]]  # noqa: E731
         self.review(github)
-        self.again(github, "@garmrr is <b>this</b> safe?")
-        self.again(github, "/garmrr and what about @someone")
+        self.again(github, "@garmrr review is <b>this</b> safe?")
+        self.again(github, "/garmrr review and what about @someone")
         self.review(github, answer="Yes, both are.")
         self.assertEqual(self.sent["focus"], "is <b>this</b> safe?\nand what about @someone")
         last = max(c["id"] for c in github.said if c["user"] != BOT)
@@ -389,7 +389,7 @@ class VerdictTests(unittest.TestCase):
         self.push(github, "b")
         self.review(github)
         self.assertEqual((self.sent["focus"], len(replies())), ("", 1))
-        self.again(github, "/garmrr focus on errors")
+        self.again(github, "/garmrr review focus on errors")
         self.review(github)
         self.assertIn("without an answer", replies()[-1])
         self.again(github, "/garmrr")
@@ -399,7 +399,7 @@ class VerdictTests(unittest.TestCase):
     def test_a_retry_does_not_reply_twice(self):
         github = GitHub()
         self.review(github)
-        self.again(github, "@garmrr is this safe?")
+        self.again(github, "@garmrr review is this safe?")
         github.broken.add("issues/comments/")
         with self.assertRaises(httpx.HTTPStatusError):
             self.review(github, answer="Yes.")
@@ -411,7 +411,7 @@ class VerdictTests(unittest.TestCase):
     def test_a_question_in_a_thread_is_answered_there(self):
         github = GitHub()
         self.review(github, bug())
-        asked = dict(id=70, in_reply_to_id=1, path="a.py", body="/garmrr is this still true?", author_association="OWNER",
+        asked = dict(id=70, in_reply_to_id=1, path="a.py", body="/garmrr review is this still true?", author_association="OWNER",
                      user={"login": "dev"})
         comments = PullRequest.diff_comments
         with patch.object(PullRequest, "diff_comments", lambda pull: [*comments(pull), asked]):
@@ -426,12 +426,12 @@ class VerdictTests(unittest.TestCase):
     def test_a_question_during_a_review_waits_for_the_next(self):
         github = GitHub()
         self.review(github)
-        self.again(github, "@garmrr first?")
+        self.again(github, "@garmrr review first?")
         announce = posting.announce
 
         async def interrupted(target):
             overview = await announce(target)
-            self.again(github, "@garmrr second?")
+            self.again(github, "@garmrr review second?")
             return overview
 
         with patch.object(posting, "announce", interrupted):

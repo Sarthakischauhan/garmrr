@@ -10,4 +10,5 @@ def load(name):
 REVIEW = load("review") + "\n\n# Writing the review\n\n" + BUNDLED["write-review"].text
 SETTLE = "\n\n# Earlier findings\n\n" + BUNDLED["settle-findings"].text
 HELPER = load("helper")
-ANSWER = load("answer")
+ASK = load("ask")
+HEARD = load("heard")

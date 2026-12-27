@@ -29,8 +29,7 @@ Comment on a pull request:
 | Command | What it does |
 | --- | --- |
 | `/garmrr` or `@garmrr` | Review now |
-| `/garmrr focus on error handling` | Review now, look at this first and reply |
-| `@garmrr does this break old clients?` | Review now and reply to the question |
+| `@garmrr does this break old clients?` | Look into it and reply. Ask anything, anywhere in a comment |
 | `/garmrr full` | Review the whole pull request again |
 | `/garmrr pause`, `/garmrr resume` | Turn automatic reviews off and on |
 
