@@ -14,11 +14,11 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 
 There is one agent for each pull request. Commits, commands and comments all wake it the same way, with the same prompt and tools. Only the message differs.
 
-- **Log:** when it stops, garmrr adds everything from that time to a log in the pull request's Durable Object. That includes a run that was cut short by a new push or a limit. Only the job that holds the lease can read or add to it. An entry can contain source, diffs, comments and tool output. It is compressed, not encrypted by garmrr, and deleted after 30 days.
-- **Context:** the next time, Symphony starts the session with what the log says, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said, each report with its refusal, what it closed and why, and the notes it left in `finish`. At most `worker.memory_chars` come back, newest first.
+- **File:** each pull request has one JSONL file in `SESSION_DIR` (`/data/sessions` in Docker). Every message is added as a line after each turn, so a run that a push, a limit or a crash cut short is kept too. It can contain source, comments and tool output. A file that nobody used for 30 days is deleted.
+- **Context:** the next time, Symphony starts the session from that file, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said, each report with its refusal, what it closed and why, and the notes it left in `finish`. At most `worker.memory_chars` come back, newest first.
 - **Sandbox:** new every time. Nothing is kept in it.
 
-Conclusions belong to the commit they were made on, which every entry names. If the log cannot be read, the agent works without it. Runs from the command line have no log.
+Conclusions belong to the commit they were made on, which the file names each time. Without the file the agent still works, it only starts from nothing. Dry runs do not remember.
 
 ## What the agent has
 
@@ -80,7 +80,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 
 - Add the `sprites` extra for Fly Sprites, `mcp` for outside services and `tracing` for Langfuse. The Docker image includes all three.
 - Model caching depends on the provider.
-- Set `SESSION_DIR` to a private directory, such as `.garmrr/sessions` locally or `/data/sessions` in Compose. Symphony’s persistence addon writes new `*.checkpoints.jsonl` files. Existing coding agent journals remain separate. Checkpoints can contain source, tool results and model output. A pull request keeps one session ID. Job recovery starts the run again.
+- `SESSION_DIR` holds the sessions, those of helpers included. Leave it empty to save none. Job recovery starts the run again.
 - `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
 - One command, and each of the four runs behind a test, has 60 seconds by default. Missing dependencies can make a test inconclusive. Exclusions remove files from the sandbox, but repository contents can still contain secrets.
 

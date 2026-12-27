@@ -6,10 +6,10 @@ The reviewer briefs a helper however it likes, with or without a profile, waits 
 import asyncio
 import time
 
-from core_harness import Addon, ChildConfig, CompactionAddon, SubagentAddon
+from core_harness import Addon, ChildConfig, CompactionAddon, PersistenceAddon, SubagentAddon
 
-from garmrr.agent.addons.journal import Journal
 from garmrr.agent.addons.trace import Trace
+from garmrr.agent.memory import Memory
 from garmrr.agent.prompts import HELPER
 from garmrr.agent.settings import Settings, policy
 
@@ -80,7 +80,8 @@ class Subagents(SubagentAddon):
             model_id=policy().allowed(model_id) or policy().allowed(who and who.model) or self.lead.model_id,
             system_prompt=who.introduce(self.rules) if who else self.rules,
             tool_names=(*who.tools, "read_diff") if who and who.tools is not None else None,
-            addon_factory=lambda _: [helper.trace, CompactionAddon(), Journal(Settings.load().session_dir), helper])
+            addon_factory=lambda _: [
+                helper.trace, CompactionAddon(), PersistenceAddon(Memory(Settings.load().session_dir)), helper])
 
     def heard(self, name, payload):
         if name == "inbox_item_received" and payload.get("agent_id") == self.lead.agent_id:

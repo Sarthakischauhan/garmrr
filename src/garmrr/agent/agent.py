@@ -1,20 +1,19 @@
 """Put the model, prompt, tools and addons together and run the agent on Symphony."""
 
 import json
-import uuid
 from contextlib import aclosing
 from functools import partial
 from time import monotonic
 
 import core_ai
-from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLimitExceeded
+from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLimitExceeded, PersistenceAddon
 
-from garmrr.agent.addons.journal import Journal
 from garmrr.agent.addons.refusals import Refusals
 from garmrr.agent.addons.steering import Steering
 from garmrr.agent.addons.subagents import Subagents
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.addons.watchdog import Watchdog
+from garmrr.agent.memory import Memory
 from garmrr.agent.models.comment import rank, summarize
 from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
@@ -53,6 +52,7 @@ def equip(profile, skills):
 async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), memory=None):
     config, settings = policy(), Settings.load()
     model, effort = choose(model, profile)
+    memory = memory or Memory(settings.session_dir)
     if profile:
         prompt = profile.introduce(prompt)
     started, trace = monotonic(), Trace()
@@ -68,9 +68,9 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
                 system_prompt=prompt,
                 tools=list(tools),
                 addons=[trace, Refusals(), CompactionAddon(), Watchdog(config.model_call_seconds),
-                        Journal(settings.session_dir, memory), *addons],
+                        PersistenceAddon(memory), *addons],
                 config=HarnessConfig(**(config.limits() if limits is None else limits)),
-                session_id=memory.id if memory else uuid.uuid4().hex,
+                session_id=memory.id,
             )
             try:
                 result = await harness.run(text)

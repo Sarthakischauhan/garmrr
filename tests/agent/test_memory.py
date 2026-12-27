@@ -1,17 +1,17 @@
-"""What the agent gets back of its earlier work, and what it leaves out."""
+"""What is saved of a session, what the agent gets back of it, and what that leaves out."""
 
 import json
+import os
+import time
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
-from unittest.mock import patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from core_ai.types import Message
-from core_harness import Checkpoint
+from core_harness import COMPACTED_CONTEXT_MARK
 
 from garmrr.agent import memory
-from garmrr.agent.addons.journal import Checkpoints
-from garmrr.agent.memory import Memory, pack
+from garmrr.agent.memory import Memory
 
 
 def call(id, name, **args):
@@ -32,16 +32,23 @@ def work(word="race", output="x" * 9000):
 
 
 class MemoryTests(unittest.IsolatedAsyncioTestCase):
-    def remember(self, *log, room=None):
-        self.saved = []
+    def setUp(self):
+        self.folder = Path(self.enterContext(TemporaryDirectory())) / "sessions"
 
-        async def save(entry):
-            self.saved.append(entry)
+    async def wake(self, commit, *messages, room=None):
+        """One time the agent worked. Returns what it got back."""
+        session = Memory(self.folder, "o/r:2", commit, room)
+        self.file = session.path(session.id)
+        history = await session.load_conversation(session_id=session.id)
+        said = [Message(role="system", content="rules"), *history]
+        for message in messages:
+            said.append(message)
+            await session.save_conversation(session_id=session.id, messages=said)
+        return history
 
-        return Memory("1:o/r:2", log, save, "new", room)
-
-    def test_what_can_be_read_again_is_left_out(self):
-        woken, reported, refused, said = self.remember(pack("old", work())).history
+    async def test_what_can_be_read_again_is_left_out(self):
+        await self.wake("old", *work())
+        woken, reported, refused, said = await self.wake("new")
         self.assertEqual(json.loads(woken.content), {"earlier": {"commit": "old", "review": True, "request": "Look at locks"}})
         self.assertEqual([c["id"] for c in reported.tool_calls], ["2"])
         self.assertEqual((reported.tool_call_metadata, reported.provider_state), ({"2": {"s": 2}}, None))
@@ -49,36 +56,41 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(refused.content), memory.RESULT)
         self.assertEqual(said.content, "It holds.")
 
-    def test_the_newest_entries_win_and_the_last_always_fits(self):
-        log = [pack(name, work(name)) for name in ("one", "two", "three")]
-        commits = lambda room: [json.loads(m.content)["earlier"]["commit"]  # noqa: E731
-                                for m in self.remember(*log, room=room).history if m.role == "user"]
-        self.assertEqual(commits(None), ["one", "two", "three"])
-        self.assertEqual(commits(5000), ["two", "three"])
-        self.assertEqual(commits(1), ["three"])
+    async def test_the_file_is_private_and_gets_each_message_once(self):
+        await self.wake("old", *work("before"))
+        before = self.file.read_text()
+        await self.wake("new", *work("after"), Message(role="user", content=COMPACTED_CONTEXT_MARK + " Dropped 3"))
+        text = self.file.read_text()
+        self.assertTrue(text.startswith(before))
+        self.assertEqual([(e["commit"], e["messages"]) for e in memory.read(self.file)],
+                         [("old", work("before")), ("new", work("after"))])
+        self.assertEqual((self.file.stat().st_mode & 0o777, self.folder.stat().st_mode & 0o777), (0o600, 0o700))
 
-    def test_a_broken_entry_does_not_stop_the_agent(self):
-        with redirect_stdout(StringIO()) as out:
-            kept = self.remember("not base64!", "bm90IGd6aXA=", pack("old", work())).history
-        self.assertEqual((len(kept), out.getvalue().count("could not be read")), (4, 2))
+    async def test_the_newest_work_wins_and_the_last_always_fits(self):
+        for name in ("one", "two", "three"):
+            await self.wake(name, *work(name))
+        for room, commits in ((None, ["one", "two", "three"]), (5000, ["two", "three"]), (1, ["three"])):
+            history = await self.wake("new", room=room)
+            self.assertEqual([json.loads(m.content)["earlier"]["commit"] for m in history if m.role == "user"], commits)
 
-    async def test_only_new_work_is_added_and_only_at_the_end(self):
-        session = self.remember(pack("old", work("before")))
-        store = Checkpoints(None, session)
-        history = await store.load_conversation(session_id=session.id)
-        messages = [Message(role="system", content="rules"), *history, *work("after")]
-        for status in ("running", "cancelled"):
-            await store.save_checkpoint(checkpoint=Checkpoint(session_id=session.id, turn=1, messages=messages, status=status))
-        entry, = self.saved
-        added = memory.unpack(entry)
-        self.assertEqual((added["commit"], added["messages"]), ("new", work("after")))
+    async def test_a_line_that_a_crash_cut_short_is_skipped(self):
+        await self.wake("old", *work())
+        with self.file.open("a") as file:
+            file.write('{"message": {"role": "assis')
+        await self.wake("next", *work())
+        with self.assertLogs("garmrr.agent.memory", "WARNING"):
+            self.assertEqual(len(await self.wake("new")), 8)
 
-    async def test_an_entry_that_is_too_long_loses_its_output(self):
-        session = self.remember()
-        whole = len(pack("new", work()))
-        with patch.object(memory, "MOST", whole - 1):
-            await session.keep(work())
-        self.assertEqual([m.role for m in memory.unpack(self.saved[0])["messages"]], ["user", "assistant", "tool", "assistant"])
+    async def test_the_agent_works_when_nothing_can_be_saved(self):
+        self.folder.write_text("not a folder")
+        with self.assertLogs("garmrr.agent.memory", "WARNING"):
+            self.assertEqual(await self.wake("old", *work()), [])
 
-    def test_a_pull_request_keeps_its_name(self):
-        self.assertEqual(self.remember().id, self.remember().id)
+    async def test_only_sessions_that_nobody_used_are_deleted(self):
+        await self.wake("old", *work())
+        stale, other = self.folder / "garmrr-stale.jsonl", self.folder / "notes.jsonl"
+        for path in (stale, other):
+            path.write_text("")
+            os.utime(path, (time.time() - 31 * 86400,) * 2)
+        self.assertEqual(len(await self.wake("new")), 4)
+        self.assertEqual((stale.exists(), other.exists()), (False, True))

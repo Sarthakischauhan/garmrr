@@ -7,6 +7,6 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src/garmrr ./src/garmrr
 RUN uv sync --locked --no-editable --no-dev --all-extras
 COPY src/garmrr/server/start.sh /app/start.sh
-ENV STATE_DB=/data/reviews.sqlite3 SNAPSHOT_ROOT=/data/snapshots
+ENV STATE_DB=/data/reviews.sqlite3 SNAPSHOT_ROOT=/data/snapshots SESSION_DIR=/data/sessions
 EXPOSE 8080
 CMD ["/app/start.sh"]

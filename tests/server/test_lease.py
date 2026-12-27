@@ -58,18 +58,6 @@ class LeaseTests(unittest.IsolatedAsyncioTestCase):
             active.reset(token)
         self.assertEqual([(s["kind"], s["sha"]) for s in sent], [("chat", None), ("chat", "new")])
 
-    async def test_the_agent_works_without_its_log(self):
-        for answer in (httpx.Response(400), httpx.Response(200, json=dict(state="lost"))):
-            async def post(client, url, content, headers):
-                answer.request = httpx.Request("POST", url)
-                return answer
-
-            lease = Lease((1, "o/r", 2, "review"), "d", None)
-            with patch.dict(os.environ, COORDINATOR_URL="https://worker.example", QUEUE_SECRET="q" * 32), \
-                    patch.object(httpx.AsyncClient, "post", post), self.assertLogs("garmrr.server.adapters.coordinator", "WARNING"):
-                self.assertEqual(await lease.recall(), [])
-                await lease.remember("entry")
-
     async def run_with_renewals(self, outcomes=(), **state):
         calls, outcomes, sleep = [], list(outcomes), asyncio.sleep
         renewed = asyncio.Event()

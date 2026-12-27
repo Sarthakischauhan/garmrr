@@ -5,9 +5,9 @@ from contextlib import nullcontext
 from garmrr.agent.codebase import local
 from garmrr.agent.memory import Memory
 from garmrr.agent.session import file_rules
+from garmrr.agent.settings import Settings as AgentSettings
 from garmrr.agent.settings import policy
 from garmrr.sandbox import docker, fly
-from garmrr.server.adapters import coordinator
 from garmrr.server.adapters.github.content import guidance
 from garmrr.server.adapters.github.snapshot import prepare
 from garmrr.server.models import presentation
@@ -27,10 +27,9 @@ def incremental(target, files, since, full, complete=()):
     return (files, None) if names is None else ([f for f in files if f["filename"] in names], since)
 
 
-async def remembered(target):
-    if lease := coordinator.active.get():
-        room = policy().worker.memory_chars
-        return Memory(lease.fields["scope"], await lease.recall(), lease.remember, target.sha, room)
+def remembered(target):
+    folder = AgentSettings.load().session_dir
+    return Memory(folder, target.scope, target.sha, policy().worker.memory_chars) if folder and target.publish else None
 
 
 def agent_input(target, config, review_id, files, since, known=()):

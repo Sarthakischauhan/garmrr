@@ -89,7 +89,7 @@ class LocalPlatform:
         self.next_id = 100
         self.token_mints = 0
 
-        self.leases, self.log = {}, {}
+        self.leases = {}
         self.done_deliveries = set()
         self.failed_deliveries = {}
         self.lease_events = []
@@ -439,11 +439,6 @@ class LocalPlatform:
         if action == "renew":
             current["until"] = time.time() + 90
             return {"state": "renewed"}
-        if action == "recall":
-            return {"state": "recalled", "entries": self.log.get(scope, [])}
-        if action == "remember":
-            self.log.setdefault(scope, []).append(msg["entry"])
-            return {"state": "remembered"}
         if action == "finish":
             self.done_deliveries.add(delivery)
             self.failed_deliveries.pop(delivery, None)
@@ -511,6 +506,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
             "REVIEW_MODEL": "openai:gpt-5.4-mini",
             "OPENAI_API_KEY": "e2e-fixture-key",
             "STATE_DB": f"{self.tmp.name}/state.sqlite3",
+            "SESSION_DIR": f"{self.tmp.name}/sessions",
             "REVIEW_WORKERS": "2",
         }
         self.env_patch = patch.dict(os.environ, self.env, clear=True)

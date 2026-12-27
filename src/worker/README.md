@@ -20,8 +20,8 @@ Reviews keep working if the review queue breaks: `delivery/` does not use `api/`
 | --- | --- |
 | `webhook.mjs` | Takes a webhook and puts it on the Queue |
 | `deliver.mjs` | Hands queued events to garmrr, and raises the alarm for the ones it gave up on |
-| `lease.mjs` | Lets garmrr claim, renew and give back a pull request, and read and add to its log |
-| `owner.mjs` | One Durable Object per pull request: its lease, the agent's log, and what garmrr is doing there |
+| `lease.mjs` | Lets garmrr claim, renew and give back a pull request |
+| `owner.mjs` | One Durable Object per pull request: its lease, and what garmrr is doing there |
 | `health.mjs` | Checks garmrr and sends alerts |
 | `signature.mjs` | Signs and checks messages |
 
