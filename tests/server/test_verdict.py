@@ -16,7 +16,7 @@ from garmrr.server.adapters.github.pull_request import PullRequest
 from garmrr.server.models import presentation, verdict
 from garmrr.server.models.config import validate
 from garmrr.server.repositories.reviews import Reviews
-from garmrr.server.services import overview, pull_request, review, session
+from garmrr.server.services import overview, posting, pull_request, session
 
 PULL = "/repos/o/r/pulls/1"
 BOT = {"login": "app[bot]"}
@@ -140,7 +140,7 @@ class VerdictTests(unittest.TestCase):
 
         with httpx.Client(base_url="https://e.org", transport=httpx.MockTransport(github)) as api, \
                 patch.dict(os.environ, BOT_LOGIN="app[bot]", REPO_TOOLS=str(tools).lower(), EXECUTION_BACKEND="snapshot"), \
-                patch("garmrr.server.services.review.prepare", return_value={"head": "h"}), \
+                patch("garmrr.server.services.brief.prepare", return_value={"head": "h"}), \
                 patch.object(session, "review_files", review):
             asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(self.db), github.pr(), True))
         return github.states()
@@ -427,14 +427,14 @@ class VerdictTests(unittest.TestCase):
         github = GitHub()
         self.review(github)
         self.again(github, "@garmrr first?")
-        announce = review.announce
+        announce = posting.announce
 
         async def interrupted(target):
             overview = await announce(target)
             self.again(github, "@garmrr second?")
             return overview
 
-        with patch.object(review, "announce", interrupted):
+        with patch.object(posting, "announce", interrupted):
             self.review(github, answer="One.")
         self.assertEqual(self.sent["focus"], "first?")
         self.review(github, answer="Two.")

@@ -143,7 +143,7 @@ class WorkerTests(unittest.TestCase):
         with (
             httpx.Client(base_url="https://e.org", transport=httpx.MockTransport(handle)) as api,
             patch.dict(os.environ, BOT_LOGIN="app[bot]", REPO_TOOLS=flag, EXECUTION_BACKEND=backend, SNAPSHOT_ROOT=root),
-            patch("garmrr.server.services.review.prepare", return_value=snap) as prepare,
+            patch("garmrr.server.services.brief.prepare", return_value=snap) as prepare,
             patch("garmrr.server.services.session.review_files", return_value={"summary": "S", "comments": []}) as review,
         ):
             asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), pr, True))

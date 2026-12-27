@@ -13,6 +13,7 @@ from garmrr.server.models import presentation
 from garmrr.server.models.commands import TRUSTED, accepted, commands, helped, questions, review_markers
 from garmrr.server.repositories.reviews import Reviews
 from garmrr.server.services import overview, review, threads
+from garmrr.server.services.target import Target
 from garmrr.server.settings import Settings
 
 EYES, DONE = "eyes", "hooray"
@@ -70,7 +71,7 @@ async def consider(pull, store, pr, publish, token, reviews, comments, said):
         help_reply(pull, store, set(helps) - helped(bodies(ours)))
         shown = overview.latest(ours)
         markers = review_markers(bodies([*reviews, *([shown] if shown else [])]))
-    target = review.Target(pull, store, pr, publish, token, request, reviews, shown)
+    target = Target(pull, store, pr, publish, token, request, reviews, shown)
     if store.is_done(target.key):
         return
     config = load_config(pull.api, pull.root, target.base)
