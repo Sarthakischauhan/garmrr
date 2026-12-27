@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 from evals.replay import write_tree
 from garmrr.agent.settings import SandboxLimits
-from garmrr.agent.tools.files import RepoTools
+from garmrr.agent.snapshot import Snapshot
 from garmrr.sandbox.docker import Sandbox, archive, docker_shell
 
 
@@ -55,7 +55,7 @@ class DockerTests(unittest.IsolatedAsyncioTestCase):
                 (root / revision).mkdir()
                 (root / revision / "a.py").write_text("x = 1\n")
             (root / "history.json").write_text("[]" + " " * 98)
-            repo = RepoTools(root / "head", root / "base", history=root / "history.json")
+            repo = Snapshot(root / "head", root / "base", history=root / "history.json")
             with patch("garmrr.sandbox.docker.UPLOAD", 112):
                 with tarfile.open(fileobj=io.BytesIO(archive(repo))) as bundle:
                     self.assertEqual(bundle.getnames(), ["base/a.py", "head/a.py", "history.json"])
@@ -67,7 +67,7 @@ class DockerTests(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as directory:
             head = write_tree(Path(directory) / "head", {"a": "ok", "secret": "excluded"})
             base = write_tree(Path(directory) / "base", {"a": "old"})
-            async with Sandbox(SandboxLimits(commands=1), RepoTools(head, base, exclude=["secret"])) as sandbox:
+            async with Sandbox(SandboxLimits(commands=1), Snapshot(head, base, exclude=["secret"])) as sandbox:
                 await sandbox.open()
                 self.assertEqual(await sandbox.text("a", "base"), ["old"])
                 docker.assert_not_called()

@@ -14,7 +14,8 @@ from unittest.mock import patch
 import httpx
 
 from garmrr.agent.settings import policy
-from garmrr.agent.tools.files import RepoTools, resolve
+from garmrr.agent.snapshot import Snapshot, resolve
+from garmrr.agent.tools.files import RepoTools
 from garmrr.server.adapters.github import snapshot
 from garmrr.server.adapters.github.pull_request import PullRequest
 from garmrr.server.repositories.reviews import Reviews
@@ -88,8 +89,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(self.prepare(), result)
         self.assertEqual(len(self.seen), calls)
         with patch.dict(os.environ, SNAPSHOT_ROOT=str(self.root)):
-            tools = RepoTools(resolve(result["head"]), resolve(result["base"]),
-                              history=resolve(result["history"]))
+            tools = RepoTools(Snapshot(resolve(result["head"]), resolve(result["base"]), history=resolve(result["history"])))
             self.assertIn("src/app.py@base:1: print(1)", tools.read_file("src/app.py", revision="base"))
             self.assertIn("fix: src/app.py", tools.git_history("src/app.py"))
 

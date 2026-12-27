@@ -1,51 +1,11 @@
-"""Read-only tools over pinned base and head snapshots, for a review without a sandbox. With one the agent has a shell."""
-
-import json
-import os
-import re
-import shutil
-import subprocess
-import time
-from fnmatch import fnmatchcase
-from pathlib import Path
+"""Read-only tools over a snapshot, for a review without a sandbox. With one the agent has a shell."""
 
 from core_harness import Tool
 
-MAX_FILE = 1_000_000
-MAX_FILES = 20_000
+from garmrr.agent.snapshot import SnapshotError, clean
+
 PER_CALL = 32_000
 LINE = 300
-SEARCH_SECONDS = 10
-TESTS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
-TEST_DIRS = {"tests", "test", "__tests__"}
-
-class ToolError(Exception):
-    pass
-
-
-def resolve(ref):
-    if not isinstance(ref, str) or not ref or ref.startswith("/") or "\\" in ref or "\0" in ref:
-        return None
-    parts = ref.split("/")
-    if any(p in ("", ".", "..") for p in parts):
-        return None
-    path = Path(os.getenv("SNAPSHOT_ROOT", "/snapshots"))
-    for part in parts:
-        path = path / part
-        if path.is_symlink():
-            return None
-    return path if path.is_dir() or path.is_file() else None
-
-
-def clean(path):
-    if not isinstance(path, str) or not path.strip() or len(path) > 1000:
-        raise ToolError("path must be a repository-relative file path")
-    if path.startswith("/") or "\\" in path or "\0" in path or re.match(r"^[A-Za-z]:", path):
-        raise ToolError("absolute paths are not allowed; use a repository-relative path")
-    parts = [p for p in path.strip().split("/") if p not in ("", ".")]
-    if ".." in parts or not parts:
-        raise ToolError("path must stay inside the repository")
-    return "/".join(parts)
 
 
 def clip(line):
@@ -58,12 +18,7 @@ def number(value, default):
     try:
         return int(value)
     except (TypeError, ValueError):
-        raise ToolError("line numbers must be integers") from None
-
-
-def is_test(rel):
-    parts = rel.split("/")
-    return any(fnmatchcase(parts[-1], p) for p in TESTS) or bool(TEST_DIRS & set(parts[:-1]))
+        raise SnapshotError("line numbers must be integers") from None
 
 
 def string(text):
@@ -74,73 +29,10 @@ REVISION = {"type": "string", "enum": ["head", "base"], "description": "head (th
 
 
 class RepoTools:
-    def __init__(self, head, base=None, exclude=(), max_calls=None, max_bytes=None, history=None, output_bytes=PER_CALL):
-        self.output_bytes = output_bytes
-        self.roots = {"head": Path(head), "base": Path(base) if base else None}
-        self.exclude = list(exclude)
-        self.max_calls, self.max_bytes = max_calls, max_bytes
-        self.history = Path(history) if history else None
+    def __init__(self, snapshot, max_calls=None, max_bytes=None, output_bytes=PER_CALL):
+        self.snapshot = snapshot
+        self.max_calls, self.max_bytes, self.output_bytes = max_calls, max_bytes, output_bytes
         self.calls = self.used = 0
-        self._files = {}
-
-
-    def visible(self, rel):
-        return not any(fnmatchcase(rel, p) for p in self.exclude)
-
-    def root(self, revision):
-        if revision not in ("head", "base"):
-            raise ToolError('revision must be "head" or "base"')
-        if self.roots[revision] is None:
-            raise ToolError("base snapshot unavailable; only head can be read")
-        return self.roots[revision]
-
-    def locate(self, revision, path):
-        rel = clean(path)
-        target = self.root(revision)
-        if not self.visible(rel):
-            raise ToolError(f"{rel} not found at {revision}")
-        for part in rel.split("/"):
-            target = target / part
-            if target.is_symlink():
-                raise ToolError(f"{rel} is behind a symlink and cannot be read")
-        if not target.is_file():
-            raise ToolError(f"{rel} not found at {revision}")
-        return rel, target
-
-    def lines(self, revision, rel):
-        target = self.root(revision) / rel
-        try:
-            if target.stat().st_size > MAX_FILE:
-                return None
-            data = target.read_bytes()
-        except OSError:
-            return None
-        if b"\0" in data[:4096]:
-            return None
-        return data.decode("utf-8", "replace").splitlines()
-
-    def text(self, path, revision):
-        try:
-            return self.lines(revision, self.locate(revision, path)[0]) or []
-        except ToolError:
-            return []
-
-    def files(self, revision):
-        if revision not in self._files:
-            root, found = self.root(revision), []
-            for folder, dirs, names in os.walk(root):
-                dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(folder, d)))
-                for name in sorted(names):
-                    full = os.path.join(folder, name)
-                    rel = Path(full).relative_to(root).as_posix()
-                    if os.path.islink(full) or not self.visible(rel) or os.path.getsize(full) > MAX_FILE:
-                        continue
-                    found.append(rel)
-                if len(found) >= MAX_FILES:
-                    break
-            self._files[revision] = found[:MAX_FILES]
-        return self._files[revision]
-
 
     def run(self, name, fn):
         if (self.max_calls is not None and self.calls >= self.max_calls) or (
@@ -154,7 +46,7 @@ class RepoTools:
             self.calls += 1
             try:
                 text = fn()
-            except ToolError as error:
+            except SnapshotError as error:
                 text = f"error: {error}"
             except Exception as error:
                 text = f"error: {name} failed ({type(error).__name__})"
@@ -170,86 +62,20 @@ class RepoTools:
             self.used += len(text.encode())
         return text
 
-
-    def scan(self, revision, pattern, limit, regex=False, glob=None):
-        allowed = set(self.files(revision))
-        if glob:
-            allowed = {rel for rel in allowed if fnmatchcase(rel, glob)}
-        hits = []
-        for hit in self.matches(revision, pattern, regex, allowed):
-            hits.append(hit)
-            if len(hits) >= limit:
-                return hits, True
-        return hits, False
-
-    def matches(self, revision, pattern, regex, allowed):
-        if shutil.which("rg"):
-            yield from self.ripgrep(revision, pattern, regex, allowed)
-            return
-        if regex:
-            try:
-                test = re.compile(pattern).search
-            except re.error as error:
-                raise ToolError(f"invalid regex: {error}") from None
-        else:
-            test = lambda line: pattern in line  # noqa: E731
-        deadline = time.monotonic() + SEARCH_SECONDS
-        for rel in sorted(allowed):
-            if time.monotonic() > deadline:
-                raise ToolError("search timed out; narrow the pattern or path_glob")
-            for i, line in enumerate(self.lines(revision, rel) or (), 1):
-                if test(line):
-                    yield rel, i, line
-
-    def ripgrep(self, revision, pattern, regex, allowed):
-        command = ["rg", "--json", "--no-config", "--no-messages", "--no-ignore", "--hidden", "--no-follow",
-                   "--max-filesize", str(MAX_FILE), "--max-count", "200", "--sort", "path"]
-        command += ([] if regex else ["-F"]) + ["-e", pattern]
-        deadline = time.monotonic() + SEARCH_SECONDS
-        proc = subprocess.Popen(command, cwd=self.root(revision), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
-        binary = {}
-        try:
-            for raw in proc.stdout:
-                if time.monotonic() > deadline:
-                    raise ToolError("search timed out; narrow the pattern or path_glob")
-                event = json.loads(raw)
-                if event.get("type") != "match":
-                    continue
-                data = event["data"]
-                rel = data["path"].get("text", "").removeprefix("./")
-                if rel not in allowed:
-                    continue
-                if rel not in binary:
-                    binary[rel] = self.lines(revision, rel) is None
-                if not binary[rel]:
-                    yield rel, data["line_number"], data["lines"].get("text", "").rstrip("\r\n")
-            proc.wait(timeout=SEARCH_SECONDS)
-            if proc.returncode == 2 and "regex" in (message := proc.stderr.read()):
-                reason = [line.strip() for line in message.splitlines() if line.strip().startswith("error")]
-                raise ToolError(f"invalid pattern: {(reason or ['regex parse error'])[-1][:200]}")
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-            proc.stdout.close()
-            proc.stderr.close()
-
-
     def read_file(self, path, start_line=1, end_line=None, revision="head"):
         return self.run("read_file", lambda: self.excerpt(path, start_line, end_line, revision))
 
     def excerpt(self, path, start_line, end_line, revision):
-        rel, _ = self.locate(revision, path)
-        lines = self.lines(revision, rel)
+        rel, _ = self.snapshot.locate(revision, path)
+        lines = self.snapshot.lines(revision, rel)
         if lines is None:
-            raise ToolError(f"{rel} is binary or larger than 1 MB")
+            raise SnapshotError(f"{rel} is binary or larger than 1 MB")
         start = max(1, number(start_line, 1))
         end = min(number(end_line, start + 199), start + 399, len(lines))
         if start > len(lines):
             return f"{rel}@{revision} has {len(lines)} lines; start_line {start} is past the end"
         if end < start:
-            raise ToolError("end_line must not be before start_line")
+            raise SnapshotError("end_line must not be before start_line")
         body = [f"{rel}@{revision}:{n}: {clip(lines[n - 1])}" for n in range(start, end + 1)]
         if end < len(lines):
             body.append(f"[{rel}@{revision} has {len(lines)} lines; continue with start_line={end + 1}]")
@@ -258,13 +84,13 @@ class RepoTools:
     def search_code(self, pattern, path_glob=None, revision="head", regex=False):
         def go():
             if not isinstance(pattern, str) or not pattern or len(pattern) > 200:
-                raise ToolError("pattern must be 1 to 200 characters")
-            hits, more = self.scan(revision, pattern, 50, regex=bool(regex), glob=path_glob or None)
+                raise SnapshotError("pattern must be 1 to 200 characters")
+            hits, more = self.snapshot.scan(revision, pattern, 50, regex=bool(regex), glob=path_glob or None)
             if not hits:
                 return f"no matches for {pattern!r} at {revision}"
             out, last = [], None
             for rel in dict.fromkeys(rel for rel, _, _ in hits):
-                lines = self.lines(revision, rel) or []
+                lines = self.snapshot.lines(revision, rel) or []
                 wanted = {n for r, n, _ in hits if r == rel}
                 shown = sorted({i for n in wanted for i in range(n - 2, n + 3) if 1 <= i <= len(lines)})
                 for i in shown:
@@ -282,13 +108,10 @@ class RepoTools:
     def git_history(self, path):
         def go():
             rel = clean(path)
-            if not self.visible(rel):
-                raise ToolError(f"{rel} not found")
-            try:
-                entries = json.loads(self.history.read_text()) if self.history else None
-            except (OSError, ValueError):
-                entries = None
-            if not isinstance(entries, list):
+            if not self.snapshot.visible(rel):
+                raise SnapshotError(f"{rel} not found")
+            entries = self.snapshot.commits()
+            if entries is None:
                 return "history unavailable"
             rows = [e for e in entries if isinstance(e, dict) and e.get("path") == rel][:10]
             if not rows:

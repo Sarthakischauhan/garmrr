@@ -8,6 +8,7 @@ from core_harness import HarnessConfig
 from pydantic import ValidationError
 
 from garmrr.agent.settings import STAGES, RunPolicy, policy
+from garmrr.agent.snapshot import Snapshot
 from garmrr.agent.tools.files import RepoTools
 
 
@@ -53,7 +54,7 @@ worker: {patch_chars: 4}
 
     def test_more_than_forty_calls(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tools = RepoTools(tmp)
+            tools = RepoTools(Snapshot(tmp))
             for _ in range(50):
                 self.assertEqual(tools.run("fixture", lambda: "x" * 3000), "x" * 3000)
 

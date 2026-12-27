@@ -7,7 +7,8 @@ from pathlib import Path
 
 from garmrr.agent.models.diff import changes, patch_lines
 from garmrr.agent.settings import policy
-from garmrr.agent.tools.files import RepoTools, resolve
+from garmrr.agent.snapshot import Snapshot, resolve
+from garmrr.agent.tools.files import RepoTools
 
 NO_CONTEXT = "Repository context unavailable; reviewed patches only."
 SANDBOX_LOST = "Sandbox unavailable for part of this review, findings may be missing"
@@ -43,10 +44,13 @@ def local(pr):
     if head is None or not Path(head).is_dir():
         return None
     base, history = (resolve(snapshot[k]) if snapshot.get(k) else None for k in ("base", "history"))
+    return Snapshot(head, base, exclude=tuple(pr.get("exclude") or ()), history=history)
+
+
+def tools(snapshot):
     budget = policy()
-    return RepoTools(head, base, exclude=tuple(pr.get("exclude") or ()), history=history,
-                     max_calls=budget.limits("review")["max_tool_calls"], max_bytes=budget.repository_bytes,
-                     output_bytes=budget.tool_output_bytes)
+    return RepoTools(snapshot, max_calls=budget.limits("review")["max_tool_calls"], max_bytes=budget.repository_bytes,
+                     output_bytes=budget.tool_output_bytes).tools()
 
 
 @asynccontextmanager
@@ -56,8 +60,8 @@ async def open_codebase(pr, files, sandbox=None):
         if sandbox:
             await sandbox.open()
             codebase = Codebase(sandbox.text, shell=sandbox.bash, lost=lambda: sandbox.lost)
-        elif repo := local(pr):
-            codebase = Codebase(partial(asyncio.to_thread, repo.text), repo.tools())
+        elif snapshot := local(pr):
+            codebase = Codebase(partial(asyncio.to_thread, snapshot.text), tools(snapshot))
     except Exception as error:
         print("codebase unavailable", type(error).__name__, flush=True)
     wanted = sandbox or pr.get("snapshot")

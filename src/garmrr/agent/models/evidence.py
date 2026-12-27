@@ -1,8 +1,17 @@
 """Code the agent quotes to back up what it says. A quote counts only if the source really has it."""
 
+from fnmatch import fnmatchcase
+
 from garmrr.agent.models.diff import squash
 
 NEARBY = 2
+TESTS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
+TEST_DIRS = {"tests", "test", "__tests__"}
+
+
+def is_test(rel):
+    parts = rel.split("/")
+    return any(fnmatchcase(parts[-1], p) for p in TESTS) or bool(TEST_DIRS & set(parts[:-1]))
 
 
 async def check(cite, evidence):

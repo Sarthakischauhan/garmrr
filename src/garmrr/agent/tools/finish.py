@@ -3,10 +3,9 @@
 from core_harness import Tool
 
 from garmrr.agent.models.diff import edits, squash
-from garmrr.agent.models.evidence import check, schema
+from garmrr.agent.models.evidence import check, is_test, schema
 from garmrr.agent.models.markdown import prose
 from garmrr.agent.models.text import sanitize
-from garmrr.agent.tools.files import is_test
 
 SHORTEST, REVIEW, CHECK, REASON, ANSWER = 200, 800, 160, 300, 1000
 MOST_LABELS, MOST_CHECKS = 3, 4

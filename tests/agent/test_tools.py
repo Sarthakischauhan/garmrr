@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from evals.replay import write_tree
-from garmrr.agent.tools.files import RepoTools, resolve
+from garmrr.agent.snapshot import Snapshot, resolve
+from garmrr.agent.tools.files import RepoTools
 
 BASE = {
     "pricing.py": "def discount(total):\n    if total > 100:\n        return total * 0.1\n    return 0.0\n",
@@ -37,9 +38,8 @@ class ToolTests(unittest.TestCase):
         self.head = write_tree(self.root / "o__r/head", HEAD)
         self.base = write_tree(self.root / "o__r/base", BASE)
 
-    def tools(self, **kw):
-        kw.setdefault("exclude", ["secret/*"])
-        return RepoTools(self.head, self.base, **kw)
+    def tools(self, history=None, **limits):
+        return RepoTools(Snapshot(self.head, self.base, exclude=["secret/*"], history=history), **limits)
 
     def test_schemas(self):
         tools = self.tools().tools()
@@ -58,19 +58,19 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(t.read_file("pricing.py", 4, 4), "pricing.py@head:4:     return None")
         self.assertEqual(t.read_file("./pricing.py", 4, 4, "base"), "pricing.py@base:4:     return 0.0")
         long = write_tree(self.root / "o__r/long", {"a.py": "x\n" * 900})
-        text = RepoTools(long).read_file("a.py", 1, 900)
+        text = RepoTools(Snapshot(long)).read_file("a.py", 1, 900)
         self.assertEqual(len(text.splitlines()), 401)
         self.assertIn("continue with start_line=401", text)
         self.assertIn("past the end", t.read_file("pricing.py", 50))
         self.assertIn("not found", t.read_file("nope.py"))
-        self.assertEqual(t.text("pricing.py", "base")[3], "    return 0.0")
-        self.assertEqual((t.text("secret/keys.py", "head"), t.text("logo.png", "head")), ([], []))
-        self.assertIn("unavailable", RepoTools(self.head).read_file("pricing.py", revision="base"))
+        self.assertEqual(t.snapshot.text("pricing.py", "base")[3], "    return 0.0")
+        self.assertEqual((t.snapshot.text("secret/keys.py", "head"), t.snapshot.text("logo.png", "head")), ([], []))
+        self.assertIn("unavailable", RepoTools(Snapshot(self.head)).read_file("pricing.py", revision="base"))
         self.assertIn("revision", t.read_file("pricing.py", revision="main"))
 
     def test_search_code(self):
         for rg in ("/usr/bin/rg", None):
-            with self.subTest(rg=rg), patch("garmrr.agent.tools.files.shutil.which", return_value=rg):
+            with self.subTest(rg=rg), patch("garmrr.agent.snapshot.shutil.which", return_value=rg):
                 t = self.tools()
                 text = t.search_code("discount(")
                 self.assertIn("checkout.py@head:6: ", text)
@@ -94,11 +94,11 @@ class ToolTests(unittest.TestCase):
         os.symlink(self.base, self.head / "linked")
         self.assertIn("symlink", t.read_file("link.py"))
         self.assertIn("symlink", t.read_file("linked/pricing.py"))
-        self.assertNotIn("link", RepoTools(self.head).search_code("def discount"))
+        self.assertNotIn("link", RepoTools(Snapshot(self.head)).search_code("def discount"))
         self.assertIn("binary", t.read_file("logo.png"))
         big = write_tree(self.root / "o__r/big", {"big.py": "x = 1\n" * 200_000})
-        self.assertIn("1 MB", RepoTools(big).read_file("big.py"))
-        self.assertIn("no matches", RepoTools(big).search_code("x = 1"))
+        self.assertIn("1 MB", RepoTools(Snapshot(big)).read_file("big.py"))
+        self.assertIn("no matches", RepoTools(Snapshot(big)).search_code("x = 1"))
 
     def test_budget(self):
         t = self.tools(max_calls=2)
