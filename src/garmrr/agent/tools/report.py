@@ -121,7 +121,7 @@ class Reporter:
             reason = str(error) if isinstance(error, ValueError) else f"malformed finding ({error})"
             entry = dict(path=finding.get("path"), line=finding.get("line"), title=finding.get("title"), reason=reason)
             self.rejected.append(entry)
-            return f"refused: {reason}" + ("" if isinstance(error, Settled) else self.keep(entry))
+            return f"refused: {reason}" + (self.close(finding) if isinstance(error, Settled) else self.keep(entry))
         self.comments.append(result)
         self.close(finding)
         if self.found:
@@ -134,12 +134,16 @@ class Reporter:
         if not all(isinstance(entry[k], str) and entry[k].strip() for k in ("path", "title")):
             return ""
         entry["title"] = sanitize(" ".join(entry["title"].split())[:LIMITS["title"]])
-        id = self.ids.setdefault((entry["path"], heading(entry["title"])), f"r{len(self.ids) + 1}")
+        id = self.ids.setdefault(self.name(entry), f"r{len(self.ids) + 1}")
         self.unsettled[id] = entry
         return f"\n\nThis stays open as {id} until you report it corrected or withdraw it in finish."
 
     def close(self, finding):
-        self.unsettled.pop(self.ids.get((finding["path"], heading(sanitize(finding["title"])))), None)
+        self.unsettled.pop(self.ids.get(self.name(finding)), None)
+        return ""
+
+    def name(self, finding):
+        return str(finding.get("path")), heading(sanitize(" ".join(str(finding.get("title")).split())))
 
     async def withdraw(self, item):
         id, reason = item.get("id"), item.get("reason")

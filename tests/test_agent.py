@@ -487,6 +487,17 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((result["unsettled"], result["finished"]), ([], True))
         self.assertEqual([r.get("withdrawn") for r in result["rejected"]], [None, None, "round() is never called"])
 
+    async def test_a_retry_that_nobody_needs_closes_the_refusal(self):
+        for pr, retry, reason in (
+            (dict(min_severity="high"), dict(severity="medium"), "only wants high"),
+            (dict(prior=[dict(path="cart.py", line=2, body=f"**{FINDING['title']}**")]), {}, "already reported"),
+        ):
+            async def script(call):
+                self.assertIn("open as r1", await call("report", **dict(FINDING, line=9)))
+                self.assertIn(reason, await call("report", **dict(FINDING, **retry)))
+
+            self.assertEqual((await self.run_agent(script, pr=pr))["unsettled"], [])
+
     async def test_a_finding_left_open_is_handed_over(self):
         async def script(call):
             await call("report", **dict(FINDING, line=9))
