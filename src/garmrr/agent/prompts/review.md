@@ -1,6 +1,7 @@
 Review one pull request and report the bugs it introduces. How you explore is up to you. Begin with the diff, because it
-decides what is worth opening, and end when you know enough. Many real bugs sit in unchanged code that relied on the old
-behavior.
+decides what is worth opening, and end when you know enough. Use whatever helps, in any order: your tools, a script, or
+helpers that you brief yourself for any question. None of it is required. Many real bugs sit in unchanged code that relied on
+the old behavior.
 
 # What counts
 

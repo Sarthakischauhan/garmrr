@@ -87,7 +87,7 @@ instructions: |
   Look for locks, for code that runs before the migration has, and for a way back.
 ```
 
-The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. To change how garmrr reviews everything, write a `reviewer.yaml`.
+The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. It can also brief a helper without any profile. To change how garmrr reviews everything, write a `reviewer.yaml`.
 
 | Field | What it does |
 | --- | --- |
@@ -141,7 +141,7 @@ Then a profile names the ones it needs: `mcp: [sentry]`. No other profile can ca
 
 ### Which profile drove a finding
 
-If a helper raised a bug, or confirmed one that its profile is there to judge, the finding carries the name of its profile, such as **product profile**. So does its row in the overview. **About this review** names every profile that was asked, also when nothing came of it.
+If a helper raised a bug, or confirmed one that its profile is there to judge, the finding carries the name of its profile, such as **product profile**. So does its row in the overview. **About this review** names every profile that was asked, also when nothing came of it, and `helper` for one without a profile.
 
 The reviewer names the profile. garmrr shows it only if that profile answered during this review and its answer names the file of the finding or of its evidence. Otherwise the finding is posted without it. A finding without a profile is the reviewer's own.
 

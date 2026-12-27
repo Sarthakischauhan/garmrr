@@ -9,7 +9,7 @@ The agent: what it is told, what it can do, and the file that puts those togethe
 | `profiles/` | Who does the work, one YAML file each. `reviewer` leads, the others help when it asks. A repository can add or replace them in `.agents/profiles/` |
 | `skills/` | Longer instructions for one part of the job, each a `SKILL.md`. The prompt includes garmrr's two, `settle-findings` only when there are any. A profile names the others it may open with the `skill` tool |
 | `tools/` | What the agent can call. A file has the name of its tool. `bash.py` is how the agent explores. `files.py` holds the read-only tools it gets instead when there is no sandbox. `codemode.py` runs a script that calls the others, `mcp.py` asks an outside service |
-| `addons/` | What garmrr adds to a Symphony session: `trace` for Langfuse and the log, `refusals` to stop a stuck agent, `watchdog` for model calls that never end, `journal` for private checkpoints, `subagents` for the helpers that the reviewer may ask |
+| `addons/` | What garmrr adds to a Symphony session: `trace` for Langfuse and the log, `refusals` to stop a stuck agent, `watchdog` for model calls that never end, `journal` for private checkpoints, `subagents` to tell Symphony's subagents about profiles, time and cost |
 | `session.py` | Chooses the files, opens the code and runs one review |
 | `codebase.py` | Opens the code that the agent may read and run: a [sandbox](../sandbox/README.md) it was given, a local copy or only the diff |
 | `models/` | Data and rules with no I/O |
