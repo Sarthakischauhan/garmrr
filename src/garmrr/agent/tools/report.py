@@ -1,4 +1,4 @@
-"""The only way a finding gets out. Refusals tell the agent what to fix."""
+"""The only way a finding gets out. Refusals tell the agent what to fix, and stay open until it does or withdraws the finding."""
 
 import asyncio
 import re
@@ -8,9 +8,15 @@ from core_harness import Tool
 from garmrr.agent.models import evidence
 from garmrr.agent.models.comment import LIMITS, comment, heading
 from garmrr.agent.models.proof import SHOWN, Fix, Proof, describe, exit_code, script, verdict
+from garmrr.agent.models.text import sanitize
 from garmrr.agent.profiles import LEAD
 
 OPTIONAL = {"side", "start_line", "suggestion", "test", "driven_by"}
+REASON = 300
+
+
+class Settled(ValueError):
+    pass
 
 
 class Prover:
@@ -63,13 +69,14 @@ class Reporter:
         self.known = {(p.get("path"), heading(p.get("body") or "")) for p in prior}
         self.min_severity, self.answers = min_severity, answers or {}
         self.comments, self.rejected = [], []
+        self.ids, self.unsettled = {}, {}
 
     async def check(self, finding):
         test = finding.pop("test", None)
         if test is not None and self.prover is None:
             raise ValueError("there is no sandbox to run a test in. Leave test out and cite the code")
         if self.min_severity == "high" and finding.get("severity") != "high":
-            raise ValueError("this repository only wants high severity findings")
+            raise Settled("this repository only wants high severity findings")
         await evidence.check(self.cite, finding.get("evidence"))
         result, proof = comment(finding, self.anchors), None
         if finding["happens"] not in ("ordinary", "rare"):
@@ -78,7 +85,7 @@ class Reporter:
             raise ValueError("a rare bug is medium unless a test reproduces it")
         name = finding["path"], heading(result["body"])
         if name in self.known:
-            raise ValueError("already reported")
+            raise Settled("already reported")
         if test is not None:
             proof = await self.prover.prove(**{k: v for k, v in test.items() if v})
             result = comment(finding, self.anchors, proof.text)
@@ -106,18 +113,41 @@ class Reporter:
 
     async def report(self, **finding):
         finding = {k: v for k, v in finding.items() if v or k not in OPTIONAL}
+        if isinstance(finding.get("test"), dict) and not any(finding["test"].values()):
+            del finding["test"]
         try:
             result = await self.check(finding)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             reason = str(error) if isinstance(error, ValueError) else f"malformed finding ({error})"
-            self.rejected.append(dict(path=finding.get("path"), line=finding.get("line"), reason=reason))
-            return "refused: " + reason
+            entry = dict(path=finding.get("path"), line=finding.get("line"), title=finding.get("title"), reason=reason)
+            self.rejected.append(entry)
+            return f"refused: {reason}" + ("" if isinstance(error, Settled) else self.keep(entry))
         self.comments.append(result)
+        self.close(finding)
         if self.found:
             await self.found(result)
         if finding.get("driven_by", LEAD) != LEAD and not result["profile"]:
             return "accepted, but no answer from that profile names this code, so readers will not see driven_by"
         return "accepted"
+
+    def keep(self, entry):
+        if not all(isinstance(entry[k], str) and entry[k].strip() for k in ("path", "title")):
+            return ""
+        entry["title"] = sanitize(" ".join(entry["title"].split())[:LIMITS["title"]])
+        id = self.ids.setdefault((entry["path"], heading(entry["title"])), f"r{len(self.ids) + 1}")
+        self.unsettled[id] = entry
+        return f"\n\nThis stays open as {id} until you report it corrected or withdraw it in finish."
+
+    def close(self, finding):
+        self.unsettled.pop(self.ids.get((finding["path"], heading(sanitize(finding["title"])))), None)
+
+    async def withdraw(self, item):
+        id, reason = item.get("id"), item.get("reason")
+        if id not in self.unsettled:
+            return
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > REASON:
+            raise ValueError(f"withdraw {id}: reason must be 1 to {REASON} characters")
+        self.unsettled.pop(id)["withdrawn"] = reason.strip()
 
     def tool(self):
         text = lambda words, **more: {"type": "string", "description": words, **more}  # noqa: E731
@@ -125,7 +155,8 @@ class Reporter:
         revision = {"type": "string", "enum": ["head", "base"]}
         test = {"test": {
             "type": "object", "required": ["command"], "description": (
-                "A test that shows the bug. garmrr runs it on clean copies of base and the pull request, and refuses the finding "
+                "A test that shows the bug. Leave it out if you have none. garmrr runs it on clean copies of base and the pull "
+                "request, and refuses the finding "
                 "unless it passes on base and fails here. Changes you made with bash are gone after that"),
             "properties": {
                 "command": text("For example: python -m pytest -q test_proof.py"),

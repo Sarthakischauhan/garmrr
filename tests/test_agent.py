@@ -202,7 +202,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         result = await self.run_agent(script, pr=dict(available_labels=[dict(name="bug")]))
         self.assertEqual((result["review"], result["labels"]), ("Adds a cart.\n\n**Checked**\n\n- Empty cart: fine", ["bug"]))
-        self.assertEqual(set(self.schema), {"review", "checked", "labels"})
+        self.assertEqual(set(self.schema), {"review", "checked", "labels", "withdraw"})
 
     def test_moved_and_indented_lines_are_not_edits(self):
         patch = "@@ -1,3 +1,3 @@\n-    base = old()\n-gone()\n same()\n+# Why\n+        base = old()"
@@ -460,6 +460,41 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 start = int(start.rstrip("]") or 0)
                 seen += "".join(part.lstrip("…") for part in shown.split("\n") if not part.startswith(("@@", "[")))
             self.assertEqual((seen, diff.unread), (f"1 +{code}", []))
+
+    async def test_a_blank_test_is_no_test(self):
+        async def script(call):
+            self.assertEqual(await call("report", **FINDING, test=dict(command="", path="", content="")), "accepted")
+
+        self.assertEqual(len((await self.run_agent(script))["comments"]), 1)
+
+    async def test_a_refused_finding_is_corrected_or_withdrawn(self):
+        done, other = dict(review="Simplifies total.", checked=["Empty cart: crashes"]), dict(FINDING, title="Totals are rounded")
+
+        async def script(call):
+            self.assertIn("open as r1", await call("report", **dict(FINDING, line=9)))
+            self.assertIn("open as r1", await call("report", **dict(FINDING, line=8)))
+            self.assertIn("open as r2", await call("report", **dict(other, line=9)))
+            self.assertEqual(await call("report", **FINDING), "accepted")
+            refused = await call("finish", **done, withdraw=[dict(id="r2", reason=" ")])
+            self.assertIn("withdraw r2: reason", refused)
+            refused = await call("finish", **done)
+            self.assertIn("r2 (cart.py: Totals are rounded)", refused)
+            self.assertNotIn("r1", refused)
+            for _ in range(2):
+                self.assertEqual(await call("finish", withdraw=[dict(id="r2", reason="round() is never called")]), "accepted")
+
+        result = await self.run_agent(script)
+        self.assertEqual((result["unsettled"], result["finished"]), ([], True))
+        self.assertEqual([r.get("withdrawn") for r in result["rejected"]], [None, None, "round() is never called"])
+
+    async def test_a_finding_left_open_is_handed_over(self):
+        async def script(call):
+            await call("report", **dict(FINDING, line=9))
+            await call("finish", review="Simplifies total.")
+
+        result = await self.run_agent(script)
+        self.assertEqual([(f["path"], f["title"]) for f in result["unsettled"]], [("cart.py", FINDING["title"])])
+        self.assertFalse(result["finished"])
 
     async def test_a_test_that_shows_nothing_is_rejected(self):
         prover = Prover(self.shell)

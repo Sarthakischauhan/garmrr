@@ -118,7 +118,7 @@ Every review says whether the pull request looks safe to merge. Fixed rules deci
 | All clear, safe to merge | Every changed file was reviewed with repository tools and no finding is open | Approves with `"approve": true` |
 | Open bugs, your call | Only medium findings are open | Comment |
 | Open bugs to fix before merging | A high finding is open | Requests changes with `"block": true` |
-| Some of this went unchecked | Files were excluded or skipped, a limit was hit or tools were unavailable. A changed binary other than an image counts as skipped | Comment |
+| Some of this went unchecked | Files were excluded or skipped, a limit was hit, tools were unavailable or a finding could not be confirmed. A changed binary other than an image counts as skipped | Comment |
 
 **Open findings** count until they are closed. garmrr checks them again on every new commit and closes one as:
 
@@ -137,7 +137,7 @@ After an incomplete review, `/garmrr full` checks everything again.
 
 ## What a review looks like
 
-- **One overview comment**, edited by every review: the verdict, a short text, what garmrr checked and what it found, and every open finding. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
+- **One overview comment**, edited by every review: the verdict, a short text, what garmrr checked and what it found, and every open finding. **Could not confirm** names up to two possible bugs that garmrr could neither back up nor rule out. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
   - Tokens and cost cover that one review, helpers included. Thinking counts as output.
   - The cost is an estimate from the list prices that ship with Symphony, not your bill. It leaves out sandboxes and model calls that were cut off and tried again. A model without a known price, such as one behind a gateway, shows tokens only.
 - **One comment per finding**, posted while the review is still running, as soon as garmrr has checked its evidence and run its test. The overview lists the new ones so far, and the verdict follows at the end. It sits on the changed line, with its severity, the model that found it and, if a helper drove it, the [profile](#profiles). **Reproduced** means a test passed on the old code and failed on the new.

@@ -98,7 +98,7 @@ async def run(target, config, record, since, full):
         return
 
     skipped += results.unread + max(0, current.get("changed_files", len(files)) - len(files))
-    incomplete = bool(skipped or results.warnings)
+    incomplete = bool(skipped or results.warnings or results.unsettled)
     earlier = verdict.completed([r.get("body") or "" for r in target.reviews] + [target.shown])
     patchy = bool(since and since not in earlier)
     complete = bool(results.reviewed and whole_code and not (incomplete or excluded or patchy))
@@ -123,7 +123,7 @@ async def run(target, config, record, since, full):
     body = presentation.overview(
         target.marker + verdict.COMPLETE * complete, decision, rank(comments + (before or [])),
         results.review, notes, results.model, results.reviewed, before is not None, Settings.load().edge,
-        settled and presentation.closed(settled, pr["html_url"]))
+        settled and presentation.closed(settled, pr["html_url"]), presentation.unconfirmed(results.unsettled))
     if publish and target.questions:
         await respond(target, results.answer)
     if not publish:

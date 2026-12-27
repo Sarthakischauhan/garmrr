@@ -101,7 +101,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     reporter = Reporter(anchors, codebase.cite, prover, pr.get("prior", []), pr.get("min_severity"),
                         found and (lambda finding: found(dict(finding, model=name))), team.answers if team else {})
     ending = Finish(codebase.cite, pr.get("available_labels") or (), pr.get("open_findings") or (), bool(pr.get("focus")),
-                    LONGEST if pr.get("so_far") else room(len(anchors)))
+                    LONGEST if pr.get("so_far") else room(len(anchors)), reporter)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else [])]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
@@ -109,6 +109,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     record = await run(
         model, REVIEW + SETTLE * bool(ending.open), data, tools, limits, "review", outcome=lambda: dict(
             comments=reporter.comments, rejected=reporter.rejected,
+            unsettled=list(reporter.unsettled.values()), finished=ending.done,
             proofs=len(prover.proofs) if prover else 0, review=ending.review, answer=ending.answer,
             labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
         ), profile=lead, addons=[team] if team else [],
@@ -124,6 +125,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     return dict(summary=summarize(summary), review=outcome.get("review"), answer=outcome.get("answer"),
                 labels=outcome.get("labels") or [],
                 stopped=stopped, comments=rank(outcome["comments"]), rejected=outcome["rejected"],
+                unsettled=outcome.get("unsettled") or [], finished=outcome.get("finished", True),
                 settled=outcome.get("settled") or [], unread=outcome.get("unread") or [],
                 coverage=coverage, session=session)
 

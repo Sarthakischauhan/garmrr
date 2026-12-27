@@ -178,6 +178,15 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.review(github), ["APPROVED"])
         self.assertIn("safe to merge", github.overview)
 
+    def test_what_could_not_be_confirmed_is_named(self):
+        github = GitHub()
+        self.review(github, unsettled=[dict(path="a.py", title=f"Bug {n}") for n in range(3)])
+        self.assertIn("**Could not confirm**, so worth a look:\n\n- Bug 0 (`a.py`)\n- Bug 1 (`a.py`)\n- And 1 more\n", github.overview)
+        self.assertNotIn("safe to merge", github.overview)
+        self.push(github, "b")
+        self.review(github)
+        self.assertNotIn("Could not confirm", github.overview)
+
     def test_nothing_is_approved_or_blocked_by_default(self):
         github = GitHub({})
         self.assertEqual(self.review(github, labels=["bug"]), [])
@@ -193,6 +202,8 @@ class VerdictTests(unittest.TestCase):
             ("file without a patch", dict(files=[*GitHub().files, {"filename": "big.bin"}]), {}),
             ("patch only", {}, dict(tools=False)),
             ("stopped early", {}, dict(stopped="max_tokens")),
+            ("open refusal", {}, dict(unsettled=[dict(path="a.py", title="Loses a token")])),
+            ("no hand-in", {}, dict(finished=False)),
             ("lost sandbox", {}, dict(coverage={"warning": "sandbox unavailable"})),
             ("outside author", dict(author="CONTRIBUTOR"), {}),
         ):

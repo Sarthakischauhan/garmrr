@@ -21,7 +21,7 @@ SAME_MAKER = {"gemini": "google", "grok": "xai", "x-ai": "xai"}
 DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
-ANSWER = 4000
+ANSWER, MOST_UNCONFIRMED = 4000, 2
 NO_ANSWER = "I finished this review without an answer to that. To try again, ask in a new comment that starts with `/garmrr`."
 
 BLOCKED = "Fix the high findings before merging."
@@ -98,6 +98,14 @@ def closed(findings, url):
     rows = [f"| [{cell(title(f))}]({url}#discussion_r{f['comment']}) | {result(f)} | {cell(' '.join(f['reason'].split()))} |"
             for f in findings]
     return "\n".join(["**Closed since the last review**", "", "| Finding | Result | Why |", "| --- | --- | --- |", *rows])
+
+
+def unconfirmed(findings):
+    if not findings:
+        return None
+    rows = [f"- {f['title']} (`{f['path'].replace('`', '')}`)" for f in findings[:MOST_UNCONFIRMED]]
+    more = len(findings) - len(rows)
+    return "\n".join(["**Could not confirm**, so worth a look:", "", *rows, *([f"- And {more} more"] if more else [])])
 
 
 def chips(finding):
@@ -228,13 +236,14 @@ def started(sha, shown, found=()):
     return "\n\n".join(filter(None, [notice, earlier]))
 
 
-def overview(marker, verdict, findings, review, details, model=None, reviewed=0, known=True, edge=None, done=None):
+def overview(marker, verdict, findings, review, details, model=None, reviewed=0, known=True, edge=None, done=None, doubts=None):
     details = [*details, *([SETTLE, TREATS] if findings else [])]
     return "\n\n".join(filter(None, [
         f"{marker}\n## 🐾 {headline(verdict, findings, reviewed, known)}",
         review and "\n".join([ABOUT[0], review, ABOUT[1]]),
         findings and table(findings),
         done,
+        doubts,
         fold(" ".join(filter(None, ("About this review", model and model_chip(model, edge)))),
              "\n".join(f"- {n}" for n in details)),
     ]))

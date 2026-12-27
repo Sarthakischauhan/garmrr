@@ -8,6 +8,7 @@ from garmrr.agent.session import review_files
 from garmrr.agent.settings import policy
 
 SO_FAR = "showing what was found so far"
+UNFINISHED = "The reviewer ended without handing in a complete review"
 
 
 @dataclass
@@ -18,6 +19,7 @@ class Result:
     model: str | None = None
     labels: list = field(default_factory=list)
     settled: list = field(default_factory=list)
+    unsettled: list = field(default_factory=list)
     warnings: set = field(default_factory=set)
     helpers: list = field(default_factory=list)
     spent: dict | None = None
@@ -40,11 +42,13 @@ async def review(pr, files, record, sandbox, started, found=None):
         print("usage", who["profile"], "input", usage.get("prompt_tokens"), "cached", usage.get("cache_read_tokens"),
               "output", usage.get("completion_tokens"), flush=True)
     warnings = {*pr.get("notes", ()), (report.get("coverage") or {}).get("warning"),
-                stopped and f"Stopped at {stopped}, {SO_FAR}"}
+                stopped and f"Stopped at {stopped}, {SO_FAR}",
+                None if stopped or report.get("finished", True) else UNFINISHED}
     unread = len(report.get("unread") or ())
     return Result(
         review=report.get("review") or pr.get("so_far") or (None if stopped else report["summary"]),
         answer=report.get("answer"),
         comments=[dict(c, model=session.get("model")) for c in report["comments"]], model=session.get("model"),
-        labels=report.get("labels") or [], settled=report.get("settled") or [], warnings=warnings - {None},
+        labels=report.get("labels") or [], settled=report.get("settled") or [],
+        unsettled=report.get("unsettled") or [], warnings=warnings - {None},
         helpers=[who["profile"] for who in sessions[1:]], spent=spent(sessions), reviewed=len(files) - unread, unread=unread)
