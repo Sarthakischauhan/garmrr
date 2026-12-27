@@ -45,7 +45,8 @@ async function queue(github, env) {
 const person = who => ({login: who?.login ?? "ghost", avatar: who?.avatarUrl ?? null, bot: who?.__typename === "Bot"});
 
 async function pull(github, env, repo, number) {
-  const [data, files, {repositories}] = await Promise.all([github.pull(repo, number), github.files(repo, number), github.repositories()]);
+  const [data, {repositories}] = await Promise.all([github.pull(repo, number), github.repositories()]);
+  const files = await github.files(repo, number);
   const {viewer, repository, refused} = data, pr = repository.pullRequest, bot = botName(env);
   const {installation} = repositories.find(r => r.name.toLowerCase() === repo.toLowerCase()) ?? {};
   const read = readers(bot, pr.comments.nodes, await live(env, installation, repo, number));

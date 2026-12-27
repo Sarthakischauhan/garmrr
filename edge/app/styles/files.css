@@ -56,7 +56,7 @@
   &.done > .fold > b { font-weight: 400; color: var(--mute); }
   .talk { display: grid; gap: 14px; padding: 4px 14px 12px; }
   .comment { display: grid; gap: 8px; }
-  &.unsent { border-style: dashed; border-color: var(--faint); .talk { gap: 4px; padding-top: 8px; } p { white-space: pre-wrap; overflow-wrap: anywhere; } }
+  &.unsent { border-style: dashed; border-color: var(--faint); .byline b { flex: none; } .talk { gap: 4px; padding-top: 8px; } p { white-space: pre-wrap; overflow-wrap: anywhere; } }
 }
 
 @media (max-width: 960px) { .files { grid-template-columns: minmax(0, 1fr); } .tree { display: none; } }

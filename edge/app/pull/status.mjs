@@ -13,22 +13,22 @@ function Gate({gate: {name, detail, ok}}) {
 }
 
 function Merge({pr, wrong, merge}) {
-  const [sure, set] = useState(false), {blocked, method} = pr.merge;
+  const [sure, set] = useState(null), {method} = pr.merge, blocked = pr.newer ? "Look at the new commits first" : pr.merge.blocked;
   const unsettled = wrong.length ? `, with ${wrong.map(g => g.name.toLowerCase()).join(" and ")} unsettled` : "";
   const run = async () => {
-    await merge();
-    set(false);
+    await merge(sure);
+    set(null);
   };
-  if (sure) return html`<div class="merge"><p>${METHODS[method]} #${pr.number} into <code>${pr.base}</code>${unsettled}?</p>
-    <${Button} kind="quiet" onClick=${() => set(false)}>Cancel<//><${Button} kind="main" onClick=${run}>Yes, merge<//></div>`;
+  if (sure === pr.head && !blocked) return html`<div class="merge"><p>${METHODS[method]} #${pr.number} into <code>${pr.base}</code>${unsettled}?</p>
+    <${Button} kind="quiet" onClick=${() => set(null)}>Cancel<//><${Button} kind="main" onClick=${run}>Yes, merge<//></div>`;
   return html`<div class="merge"><p>${blocked ?? `Merges into ${pr.base} under your name.`}</p>
-    <${Button} kind=${!wrong.length && "main"} disabled=${Boolean(blocked)} onClick=${() => set(true)}>${METHODS[method]}<//></div>`;
+    <${Button} kind=${!wrong.length && "main"} disabled=${Boolean(blocked)} onClick=${() => set(pr.head)}>${METHODS[method]}<//></div>`;
 }
 
 function headline(pr, wrong) {
   if (pr.draft) return "Still a draft";
   if (wrong.length) return `${count(wrong.length, "thing")} to settle before the merge`;
-  return pr.merge.blocked ? "Not ready to merge" : "Nothing stands in the way";
+  return pr.merge.blocked || pr.newer ? "Not ready to merge" : "Nothing stands in the way";
 }
 
 export function Status({pr, act}) {

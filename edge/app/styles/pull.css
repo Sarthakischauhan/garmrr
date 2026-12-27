@@ -84,6 +84,13 @@
   .reviewer { align-items: flex-start; }
 }
 
+.newer {
+  position: sticky; bottom: 16px; z-index: 11; display: flex; align-items: center; gap: 8px 16px; width: fit-content; margin: 24px auto 0; padding: 10px 10px 10px 16px;
+  background: var(--bg); border: 1px solid var(--faint); border-radius: var(--card); box-shadow: var(--lift); color: var(--mute);
+  b { color: var(--ink); font-weight: 600; }
+}
+body:has(.newer) .toasts { bottom: 90px; }
+
 @media (max-width: 1240px) { .pull { grid-template-columns: minmax(0, 1fr); } .rail { display: none; } .back { display: inline-flex; } }
 @media (max-width: 960px) { .overview { grid-template-columns: minmax(0, 1fr); gap: 24px; } .beside { border-top: 1px solid var(--line); padding-top: 20px; } }
 @media (max-width: 680px) {

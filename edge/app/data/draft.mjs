@@ -1,4 +1,4 @@
-// A review that is not sent yet. It survives a closed tab, on this device only.
+// A review that is not sent yet. It survives a closed tab, on this device only. Each comment keeps the commit it was written on.
 import {useState} from "../vendor/preact.mjs";
 import {store, stored} from "./stored.mjs";
 

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import test from "node:test";
 import {rows} from "./app/files/patch.mjs";
+import {usePull} from "./app/data/pull.mjs";
+import {h, render} from "./app/vendor/preact.mjs";
 import {play} from "./preview/github.mjs";
 import {PULLS} from "./preview/pulls.mjs";
 import {owners} from "./preview/server.mjs";
@@ -120,6 +122,71 @@ test("comments, replies, resolving, viewed files and the merge reach GitHub", as
   assert.deepEqual(site.github.calls.at(-1), {method: "PUT", path: "/repos/kennel/harbor/pulls/412/merge", body: {sha: pr.head, merge_method: "squash"}});
   assert.equal((await site.visit("/api/pulls/kennel/other/1", {cookie})).status, 404);
   assert.equal((await site.visit(root + "/delete", {cookie, body: {}})).status, 404);
+});
+
+async function openPull(t, site, cookie, here) {
+  const github = globalThis.fetch, parent = {childNodes: []}, said = [], sent = [];
+  t.mock.method(globalThis, "fetch", (url, init) => {
+    if (!String(url).startsWith("/api/")) return github(url, init);
+    if (init?.body) sent.push(JSON.parse(init.body));
+    return site.visit(url, {cookie, body: init?.body && JSON.parse(init.body)});
+  });
+  t.mock.timers.enable({apis: ["setInterval"]});
+  globalThis.document = {visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {}};
+  const page = {said, sent};
+  const Page = () => {
+    Object.assign(page, usePull(here, {tell: text => said.push(text), changed: () => {}}));
+    return null;
+  };
+  render(h(Page), parent);
+  t.after(() => {
+    render(null, parent);
+    delete globalThis.document;
+  });
+  const until = async (what, holds) => {
+    for (let i = 0; i < 200 && !holds(); i++) await new Promise(done => setTimeout(done, 10));
+    assert.ok(holds(), what);
+  };
+  await until("the page opens", () => page.pr);
+  return {page, until, refresh: () => t.mock.timers.tick(30_000)};
+}
+
+test("a push while someone reads never slips into what they merge or approve", async t => {
+  const site = start(t), {cookie} = await signIn(site), here = {repo: "kennel/lantern", number: 230}, [file] = PULLS.find(p => p.number === 230).diffs;
+  const {page, until, refresh} = await openPull(t, site, cookie, here), read = page.pr.head;
+  const remote = async () => (await (await site.visit("/api/pulls/kennel/lantern/230", {cookie})).json()).head;
+  const comment = {head: read, path: file.filename, line: 12, side: "RIGHT", body: "Why this long?"}, dropped = [];
+  site.github.push("kennel/lantern", 230, {...file, patch: file.patch + "\n+sneaky()"});
+  refresh();
+  await until("the page hears of the push", () => page.pr.newer);
+  assert.notEqual(await remote(), read);
+  assert.deepEqual([page.pr.head, page.pr.diffs[0].patch], [read, file.patch]);
+  assert.equal(await page.act.merge(page.pr.head), false);
+  assert.equal(await page.act.review("APPROVE", {body: "", comments: [], drop: () => {}}), false);
+  assert.match(page.said.at(-1), /New commits arrived/);
+  assert.equal((await (await site.visit("/api/queue", {cookie})).json()).sections.find(s => s.id === "merged").pulls.length, 2);
+
+  page.act.catchUp();
+  await until("the page shows the new commits", () => !page.pr.newer);
+  assert.equal(page.pr.head, await remote());
+  assert.match(page.pr.diffs[0].patch, /sneaky/);
+  const late = {...comment, head: page.pr.head, line: 13, body: "And this?"};
+  assert.equal(await page.act.review("APPROVE", {body: "Fine", comments: [comment, late], drop: (...gone) => dropped.push(...gone)}), true);
+  assert.deepEqual(page.sent.slice(-2).map(({event, head, comments}) => [event, head, comments.map(c => c.body)]), [["COMMENT", read, ["Why this long?"]], ["APPROVE", page.pr.head, ["And this?"]]]);
+  assert.deepEqual(dropped, [comment, late]);
+  assert.equal(await page.act.merge(page.pr.head), true);
+});
+
+test("a file marked as viewed is unread again once it changes", async t => {
+  const site = start(t), {cookie} = await signIn(site), [file] = PULLS.find(p => p.number === 230).diffs;
+  const {page, until, refresh} = await openPull(t, site, cookie, {repo: "kennel/lantern", number: 230});
+  await page.act.view(page.pr.diffs[0], true);
+  await until("it is viewed", () => page.pr.diffs[0].viewed);
+  site.github.push("kennel/lantern", 230, file);
+  refresh();
+  await until("the page hears of the push", () => page.pr.newer);
+  page.act.catchUp();
+  await until("it is unread", () => !page.pr.newer && !page.pr.diffs[0].viewed);
 });
 
 test("the queue shows what garmrr does with the newest commit", async t => {

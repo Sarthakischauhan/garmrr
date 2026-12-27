@@ -74,5 +74,12 @@ export function play(pulls, viewer = "robin") {
     else if (kind === "issues") pr.comments.nodes.push(said(me, body.body));
     return json({merged: true});
   }
-  return Object.assign(answer, {calls});
+  function push(repo, number, change) {
+    const pr = find(repo, number), before = pr.headRefOid;
+    pr.headRefOid = before.slice(1) + before[0];
+    pr.updatedAt = now();
+    pr.diffs = pr.diffs.map(f => f.filename === change.filename ? change : f);
+    pr.files.nodes.find(f => f.path === change.filename).viewerViewedState = "DISMISSED";
+  }
+  return Object.assign(answer, {calls, push});
 }

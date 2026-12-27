@@ -1,5 +1,6 @@
-// One pull request, and everything someone can do to it. An act says how it went and reads the pull request again.
-import {useState} from "../vendor/preact.mjs";
+// One pull request, and everything someone can do to it. The diff stays at the commit they opened until they ask for a newer one,
+// so a review or a merge never covers code that they have not seen. All the rest keeps up with GitHub.
+import {useRef, useState} from "../vendor/preact.mjs";
 import {call, useLive} from "./api.mjs";
 
 export const EVENTS = {
@@ -7,37 +8,68 @@ export const EVENTS = {
   REQUEST_CHANGES: {name: "Request changes", done: "Changes requested"},
   COMMENT: {name: "Comment", done: "Comment sent"}};
 
-export function usePull({repo, number}, {tell, changed}) {
-  const root = `/api/pulls/${repo}/${number}`;
-  const {data, error, refresh} = useLive(root);
-  const [viewed, setViewed] = useState({});
+const CODE = ["head", "diffs", "files", "additions", "deletions"], PLACE = ["line", "was", "start", "side", "outdated"];
+const pick = (from, names) => Object.fromEntries(names.map(name => [name, from[name]]));
+
+function seenFrom(opened, now) {
+  if (opened.head === now.head) return now;
+  const placed = new Map(opened.threads.map(t => [t.id, pick(t, PLACE)]));
+  return {...now, ...pick(opened, CODE), newer: true, threads: now.threads.map(t => placed.has(t.id) ? {...t, ...placed.get(t.id)} : {...t, line: null, late: true})};
+}
+
+function useOpened({repo, number}) {
+  const {data, error, refresh} = useLive(`/api/pulls/${repo}/${number}`);
+  const opened = useRef(null), [viewed, setViewed] = useState({});
+  if (data && (!opened.current || opened.current.head === data.head)) opened.current = data;
+  const seen = data && seenFrom(opened.current, data);
+  const pr = seen && {...seen, diffs: seen.diffs.map(file => ({...file, viewed: viewed[file.path] ?? file.viewed}))};
+  const mark = (path, seen) => setViewed(old => ({...old, [path]: seen}));
+  const catchUp = () => {
+    opened.current = data;
+    setViewed({});
+  };
+  return {pr, error, refresh, mark, catchUp};
+}
+
+export function usePull(here, {tell, changed}) {
+  const {pr, error, refresh, mark, catchUp} = useOpened(here);
 
   const send = async (action, body, done) => {
     try {
-      await call(`${root}/${action}`, body);
+      await call(`/api/pulls/${here.repo}/${here.number}/${action}`, body);
       if (done) tell(done);
-      refresh();
       changed();
       return true;
     } catch (problem) {
       tell(problem.message, true);
       return false;
+    } finally {
+      refresh();
     }
   };
 
   const act = {
+    catchUp,
     ask: () => send("comments", {body: "/garmrr"}, "Asked garmrr for another review"),
     comment: body => send("comments", {body}, "Comment sent"),
-    merge: () => send("merge", {head: data.head, method: data.merge.method}, `Merged #${number}`),
+    merge: head => send("merge", {head, method: pr.merge.method}, `Merged #${here.number}`),
     reply: (thread, body) => send("replies", {comment: thread.comments[0].id, body}, "Reply sent"),
     resolve: thread => send("threads", {id: thread.id, resolved: !thread.resolved}, thread.resolved ? "Open again" : "Resolved"),
-    review: (event, {body, comments}) => send("reviews", {event, body, head: data.head, comments}, `${EVENTS[event].done} on #${number}`),
-    say: comment => send("reviews", {event: "COMMENT", head: data.head, comments: [comment]}, "Comment sent"),
+    say: comment => send("reviews", {event: "COMMENT", head: comment.head, comments: [comment]}, "Comment sent"),
+    review: async (event, {body, comments, drop}) => {
+      const {head} = pr, done = `${EVENTS[event].done} on #${here.number}`;
+      const older = Map.groupBy(comments.filter(c => c.head !== head), c => c.head), rest = comments.filter(c => c.head === head);
+      const all = event !== "COMMENT" || body.trim() || rest.length ? [...older, null] : [...older];
+      for (const [i, part] of all.entries()) {
+        const last = i === all.length - 1 && done;
+        if (!await send("reviews", part ? {event: "COMMENT", head: part[0], comments: part[1]} : {event, body, head, comments: rest}, last)) return false;
+        drop(...part?.[1] ?? rest);
+      }
+      return true;
+    },
     view: async (file, seen) => {
-      setViewed(old => ({...old, [file.path]: seen}));
-      if (!await send("viewed", {id: data.id, path: file.path, viewed: seen})) setViewed(old => ({...old, [file.path]: !seen}));
+      mark(file.path, seen);
+      if (!await send("viewed", {id: pr.id, path: file.path, viewed: seen})) mark(file.path, !seen);
     }};
-
-  const pr = data && {...data, diffs: data.diffs.map(file => ({...file, viewed: viewed[file.path] ?? file.viewed}))};
   return {pr, error, refresh, act};
 }

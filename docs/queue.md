@@ -44,7 +44,11 @@ A pause command and a review that runs from the command line do not show here.
 - **The Durable Object** of each pull request adds only what garmrr does right now. It already holds the lease. It keeps no code and no text.
 - **Your access** is GitHub's. The queue asks with your own token, so it lists only what you can see and can do only what both you and the app may do.
 - **Your sign-in** is an encrypted cookie that lasts up to eight hours. The Worker stores no tokens.
-- **Unsent comments** stay in your browser.
+- **Unsent comments** stay in your browser. Each one goes out for the commit you wrote it on.
+
+## New commits while you read
+
+The diff stays at the commit you opened. When a push arrives, the page says so and takes back **Merge** and **Approve** until you choose **Show them**. A push between two looks at GitHub is refused by GitHub for a merge and by the Worker for an approval. Checks, conversations and what garmrr is doing keep up all the time.
 
 ## Set up
 

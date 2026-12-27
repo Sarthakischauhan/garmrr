@@ -10,7 +10,7 @@ import {html, useState} from "../vendor/preact.mjs";
 export function Review({pr, draft, event, setEvent, act, close}) {
   const [sending, set] = useState(false);
   const open = unsettled(pr), kept = draft.comments.length;
-  const needed = event === "REQUEST_CHANGES" || (event === "COMMENT" && !kept), ready = !needed || draft.body.trim() !== "";
+  const needed = event === "REQUEST_CHANGES" || (event === "COMMENT" && !kept), unread = pr.newer && event === "APPROVE", ready = !unread && (!needed || draft.body.trim() !== "");
   const send = async () => {
     if (!ready || sending) return;
     set(true);
@@ -24,6 +24,7 @@ export function Review({pr, draft, event, setEvent, act, close}) {
     ${pr.mine && html`<p class="fine">GitHub lets nobody approve their own pull request.</p>`}
     <${Field} label="Summary" hint=${needed ? "What should change? (needed)" : "Summary (optional)"} rows=${4} value=${draft.body} change=${draft.write} send=${send} focus/>
     ${kept > 0 && html`<p class="fine">Sends ${count(kept, "line comment")} with it.</p>`}
+    ${unread && html`<${Alert}>New commits arrived. Look at them before you approve.<//>`}
     ${event === "APPROVE" && open > 0 && html`<${Alert}>${count(open, "finding")} from garmrr ${open === 1 ? "is" : "are"} still open.<//>`}
     <div class="acts"><${Button} kind="quiet" onClick=${close}>Cancel<//><${Button} kind="main" disabled=${!ready || sending} onClick=${send}>${sending ? "Sending" : EVENTS[event].name}<//></div></div>`;
 }

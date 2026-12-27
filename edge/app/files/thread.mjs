@@ -9,7 +9,8 @@ import {html, useEffect, useState} from "../vendor/preact.mjs";
 
 export const anchor = id => "thread-" + id;
 
-function place({line, was, outdated}) {
+function place({line, was, outdated, late}) {
+  if (late) return "Added after you opened this";
   if (line) return "";
   if (!outdated) return "On the whole file";
   return "On an older version" + (was ? `, line ${was}` : "");
@@ -38,6 +39,8 @@ export function Thread({thread, act}) {
           ${canReply && html`<${Button} onClick=${() => setReplying(true)}>Reply<//>`}</div>`}</div>`}</article>`;
 }
 
-export const Unsent = ({comment, drop}) => html`<article class="thread unsent"><div class="talk">
-  <div class="byline"><b>You</b><small>Not sent yet${comment.start ? `, lines ${comment.start} to ${comment.line}` : ""}</small><${Button} kind="quiet" onClick=${() => drop(comment)}>Remove<//></div>
+const lines = ({start, line}) => start ? `lines ${start} to ${line}` : `line ${line}`;
+
+export const Unsent = ({comment, drop, older}) => html`<article class="thread unsent"><div class="talk">
+  <div class="byline"><b>You</b><small>Not sent yet${older ? `, for ${lines(comment)} of ${comment.path} on an older commit` : comment.start ? `, ${lines(comment)}` : ""}</small><${Button} kind="quiet" onClick=${() => drop(comment)}>Remove<//></div>
   <p>${comment.body}</p></div></article>`;

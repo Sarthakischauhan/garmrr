@@ -16,6 +16,8 @@ import {Review} from "./review.mjs";
 
 const Tab = ({on, open, children}) => html`<button type="button" role="tab" aria-selected=${on} onClick=${open}>${children}</button>`;
 
+const Newer = ({show}) => html`<div class="newer" role="status"><p><b>New commits arrived.</b> You still see the version you opened.</p><${Button} kind="main" onClick=${show}>Show them<//></div>`;
+
 function useFinding(tab, pr) {
   const [target, set] = useState(null);
   useEffect(() => {
@@ -53,5 +55,6 @@ export function Pull({here, go, tell, queue}) {
       <div class="acts">${next && html`<${Button} kind="quiet" class="wide" href=${next + (files ? "/files" : "")}>Next<${Icon} name="next"/><//>`}
         ${pr.state === "OPEN" && html`<${Button} kind="main" aria-expanded=${reviewing} onClick=${() => reviewing ? setReviewing(false) : start(kept ? "COMMENT" : "APPROVE")}>Review${kept > 0 && html`<small>${kept}</small>`}<//>`}</div>
       ${reviewing && html`<${Review} ...${{pr, draft, event, setEvent, act}} close=${() => setReviewing(false)}/>`}</div>
-    ${files ? html`<${Files} ...${{pr, draft, act, tree}}/>` : html`<${Overview} pr=${pr} act=${act} show=${thread => { find(thread.id); show("files"); }}/>`}</main></div>`;
+    ${files ? html`<${Files} ...${{pr, draft, act, tree}}/>` : html`<${Overview} pr=${pr} act=${act} show=${thread => { find(thread.id); show("files"); }}/>`}
+    ${pr.newer && html`<${Newer} show=${() => { act.catchUp(); show("files"); scrollTo(0, 0); }}/>`}</main></div>`;
 }
