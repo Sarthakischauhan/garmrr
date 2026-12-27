@@ -421,8 +421,8 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.1" },
     { name = "pyyaml", specifier = ">=6.0.2,<7" },
     { name = "sprites-py", marker = "extra == 'sprites'", specifier = "==0.9.0" },
-    { name = "symphony-core", specifier = "==0.0.13" },
-    { name = "symphony-harness", specifier = "==0.0.18" },
+    { name = "symphony-core", specifier = "==0.0.14" },
+    { name = "symphony-harness", specifier = "==0.0.19" },
     { name = "uvicorn", specifier = "==0.52.1" },
 ]
 provides-extras = ["sprites", "tracing"]
@@ -876,7 +876,7 @@ wheels = [
 
 [[package]]
 name = "symphony-core"
-version = "0.0.13"
+version = "0.0.14"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dotenv" },
@@ -885,22 +885,22 @@ dependencies = [
     { name = "pydantic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/61/62/19daf4b27da143dac420278c887d1069ba4772115585e56b058f4af0779c/symphony_core-0.0.13.tar.gz", hash = "sha256:b9d84209cf737fa5c7c850aca8f7dacf26a7d68a9e8886bee23b5061052aaeb0", size = 82714, upload-time = "2026-12-18T10:37:54.93Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/61/54/004a0fc0b8abc33b1f883fc5843739815c41aa1121bbfaf30198a2deece1/symphony_core-0.0.14.tar.gz", hash = "sha256:37c838268e7faa9e76c88899bbe785d9f2e23023942a94f6ae5580baba46b84f", size = 81658, upload-time = "2026-12-26T15:16:25.011Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/84/14/ab4afd1c520fa98e497b2c652657f544772909b9b57848b16b6f41150b5f/symphony_core-0.0.13-py3-none-any.whl", hash = "sha256:9100a257ec37d0f9e1c28bc8e8d4f74bd168d1e954ae83efed6038791261ea61", size = 108441, upload-time = "2026-12-18T10:37:53.653Z" },
+    { url = "https://files.pythonhosted.org/packages/12/d7/dfdd600e26864a9530c4f90548ee1ddbedc109b52d84e517a1142d42bf77/symphony_core-0.0.14-py3-none-any.whl", hash = "sha256:9a082df2fc6c4da35f646c37797c0080358f3d1856d6aa7aeda2898150e80e4b", size = 109290, upload-time = "2026-12-26T15:16:23.897Z" },
 ]
 
 [[package]]
 name = "symphony-harness"
-version = "0.0.18"
+version = "0.0.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "symphony-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/45/4b/d9f7a4b9caf4ab31ed637b01f19c350ce773c6e4629be20d25335474d262/symphony_harness-0.0.18.tar.gz", hash = "sha256:26bcc70f745e44d70e3821ae67940fb6b362faffd40618a5bc49f96802b673d6", size = 37168, upload-time = "2026-12-20T11:03:59.031Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/ce/e6112bbf39b9398ffba776620693477bafd9379d9239809a93fa43fde67e/symphony_harness-0.0.19.tar.gz", hash = "sha256:5c6ef28e4bce5f077bf6b7968985dd426cf9577f117fdaf7697c68b09b2ba18e", size = 39139, upload-time = "2026-12-26T15:29:32.926Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/2a/9ae8fd2f8869f175bbd9a2b1d97fd4ee4ef2a4ca04c938cdc111fb75e08b/symphony_harness-0.0.18-py3-none-any.whl", hash = "sha256:bb3c1e55836a6a7686beeb5550074cb4fcb64f8de2299ea8e3ac0ed620f71c5f", size = 46029, upload-time = "2026-12-20T11:03:57.974Z" },
+    { url = "https://files.pythonhosted.org/packages/68/ea/dcc7b728598bd8031f4bcf6815341a89388436318024fd0ef83427c1162d/symphony_harness-0.0.19-py3-none-any.whl", hash = "sha256:926a12ca4e72dc6592c39aabfc3f5ed9286683538662cbfafe1cbdcbece9f6f8", size = 47693, upload-time = "2026-12-26T15:29:31.734Z" },
 ]
 
 [[package]]
