@@ -1,7 +1,5 @@
 *
-!worker.mjs
-!chips.mjs
-!health.mjs
-!owner.mjs
-!signature.mjs
+!*.mjs
 !wrangler.jsonc
+!app
+*.test.mjs

@@ -19,7 +19,7 @@ Layers (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not kn
 | `src/garmrr/server/repositories/` | All SQL |
 | `src/garmrr/server/models/` | Commands, verdict and all wording (no I/O) |
 | `src/garmrr/cli/` | `garmrr` CLI (no direct HTTP) |
-| `edge/`, `evals/` | Cloudflare Worker + Durable Object; offline scoring (never imported by `garmrr`) |
+| `edge/`, `evals/` | Cloudflare Worker + Durable Object + review queue (`edge/app/`, no build step); offline scoring (never imported by `garmrr`) |
 
 ## How
 
@@ -27,7 +27,7 @@ Layers (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not kn
 uv sync --locked --all-extras
 .venv/bin/python -m tests.instant
 .venv/bin/python -m unittest -q
-node --test edge/worker.test.mjs
+node --test "edge/*.test.mjs"
 uvx ruff@0.14.9 check
 ```
 
@@ -54,7 +54,7 @@ uvx ruff@0.14.9 check
 
 Read only what the task needs:
 - Each layer has a `README.md` listing its files and scope—read before adding a file and keep it updated.
-- `docs/product.md` (product promises), `docs/architecture.md` (event flow, sandboxes, tracing), `docs/usage.md` (commands/settings), `docs/setup.md`, `docs/render.md`.
+- `docs/product.md` (product promises), `docs/architecture.md` (event flow, sandboxes, tracing), `docs/usage.md` (commands/settings), `docs/queue.md` (review queue), `docs/setup.md`, `docs/render.md`.
 - `CONTRIBUTING.md` (layout and targeted tests), `evals/README.md` (before changing prompts or tools).
 
 <important if="you are opening a pull request or writing its description">

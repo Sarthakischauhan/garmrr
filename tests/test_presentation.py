@@ -1,4 +1,6 @@
+import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -19,6 +21,25 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(presentation.plain(posted["body"]), BODY)
         self.assertEqual(presentation.plain(None), "")
         self.assertEqual(presentation.plain("Says **High** · here"), "Says **High** · here")
+
+    def test_the_review_queue_reads_what_garmrr_writes(self):
+        about = dict(review="Adds a cache.", details=["Covers `abc`"])
+        comments = [presentation.inline(dict(BUG, profile="product", model="vercel:openai/gpt-5.4-mini"), edge)["body"]
+                    for edge in (None, "https://edge.example")]
+        overviews = [presentation.overview("<!-- garmrr:abc123:0 -->", verdict, found, reviewed=1, **about)
+                     for verdict, found in (("safe", []), ("call", [BUG]), ("block", [BUG, BUG]), ("unsure", []))]
+        script = """
+            import {finding, overview} from "./edge/findings.mjs";
+            const {comments, overviews} = JSON.parse(process.argv[1]), by = body => ({author: {login: "garmrr"}, body});
+            console.log(JSON.stringify([comments.map(b => finding(by(b), "garmrr")), overviews.map(b => overview([by(b)], "garmrr"))]))"""
+        done = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(dict(comments=comments, overviews=overviews))],
+                              cwd=Path(__file__).parents[1], capture_output=True, text=True, check=True)
+        findings, seen = json.loads(done.stdout)
+        for finding, model in zip(findings, ("gpt-5.4-mini via vercel", "gpt-5.4-mini")):
+            self.assertEqual(finding, dict(title="Fails when `a|b` is empty", severity="high", reproduced=True, tested=True,
+                                           profile="product", model=model))
+        self.assertEqual([o["verdict"] for o in seen], ["safe", "call", "block", "unsure"])
+        self.assertEqual({(o["sha"], o["about"]) for o in seen}, {("abc123", "Adds a cache.")})
 
     def test_every_chip_has_its_image(self):
         folder = Path(__file__).parents[1] / "assets/chips"

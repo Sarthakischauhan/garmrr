@@ -34,13 +34,13 @@ def transient(exc):
 
 class Lease:
     def __init__(self, job, delivery, sha):
-        installation, repo, number, _ = job
+        installation, repo, number, kind = job
         self.sha = sha
         self.current = None
         self.until = 0
         self.reason = None
         self.fields = dict(scope=f"{installation}:{repo.lower()}:{number}",
-                           delivery=delivery, owner=uuid.uuid4().hex)
+                           delivery=delivery, owner=uuid.uuid4().hex, kind=kind, sha=sha)
 
     async def send(self, action):
         started = time.monotonic()

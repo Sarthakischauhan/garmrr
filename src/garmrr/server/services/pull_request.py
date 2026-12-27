@@ -27,6 +27,8 @@ async def handle(db, job, transport=None):
         pull = PullRequest(api, repo, number)
         pr = pull.fetch()
         lease = coordinator.active.get()
+        if lease:
+            lease.fields["sha"] = pr["head"]["sha"]
         if lease and lease.sha:
             if lease.sha != pr["head"]["sha"]:
                 return

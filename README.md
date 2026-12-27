@@ -4,7 +4,7 @@
 
 <p align="center">A self-hosted GitHub App that reviews pull requests and backs up every bug it reports.</p>
 
-<p align="center"><a href="docs/setup.md">Setup</a> · <a href="docs/usage.md">Usage</a> · <a href="docs/architecture.md">How it works</a> · <a href="docs/render.md">Free hosting</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a></p>
+<p align="center"><a href="docs/setup.md">Setup</a> · <a href="docs/usage.md">Usage</a> · <a href="docs/queue.md">Review queue</a> · <a href="docs/architecture.md">How it works</a> · <a href="docs/render.md">Free hosting</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a></p>
 
 - **Evidence for every bug.** A finding must sit on a changed line and quote code that is really there. With a sandbox, garmrr also runs a test on the old and the new code to reproduce the bug.
 - **It reads beyond the diff:** callers, tests, history and the version before the change.
@@ -34,7 +34,7 @@ Comment on a pull request:
 | `/garmrr full` | Review the whole pull request again |
 | `/garmrr pause`, `/garmrr resume` | Turn automatic reviews off and on |
 
-[Usage](docs/usage.md) covers the rest, including per-repository rules, approvals and labels.
+[Usage](docs/usage.md) covers the rest, including per-repository rules, approvals and labels. The [review queue](docs/queue.md) shows every open pull request in one place, with whose turn it is, and lets you approve, comment and merge there.
 
 ## How it works
 

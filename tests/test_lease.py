@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -8,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from garmrr.server.adapters.coordinator import Lease, active, guard
-from garmrr.server.services import jobs
+from garmrr.server.services import jobs, pull_request
 
 
 class LeaseTests(unittest.IsolatedAsyncioTestCase):
@@ -21,6 +22,28 @@ class LeaseTests(unittest.IsolatedAsyncioTestCase):
                 await guard()
         finally:
             active.reset(token)
+
+    async def test_the_review_queue_learns_which_commit_is_reviewed(self):
+        sent = []
+
+        async def post(client, url, content, headers):
+            sent.append(json.loads(content))
+            return httpx.Response(200, json=dict(state="claimed", generation=1), request=httpx.Request("POST", url))
+
+        lease = Lease((1, "o/r", 2, "chat"), "d", None)
+        pr = dict(head=dict(sha="new"), base=dict(sha="old"), draft=True, state="open")
+        token = active.set(lease)
+        try:
+            with patch.dict(os.environ, COORDINATOR_URL="https://worker.example", QUEUE_SECRET="q" * 32, PUBLISH="false"), \
+                    patch.object(httpx.AsyncClient, "post", post), \
+                    patch.object(pull_request, "installation_client"), patch.object(pull_request.PullRequest, "fetch", return_value=pr), \
+                    patch.object(pull_request.PullRequest, "diff_comments", return_value=[]):
+                await lease.send("claim")
+                await pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 2, "chat"))
+                await lease.send("renew")
+        finally:
+            active.reset(token)
+        self.assertEqual([(s["kind"], s["sha"]) for s in sent], [("chat", None), ("chat", "new")])
 
     async def run_with_renewals(self, outcomes=(), **state):
         calls, outcomes, sleep = [], list(outcomes), asyncio.sleep

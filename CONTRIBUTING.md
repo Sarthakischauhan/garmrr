@@ -8,7 +8,7 @@ garmrr is a Python package with a small Cloudflare Worker in front. You need Pyt
 uv sync --locked --all-extras
 .venv/bin/python -m tests.instant
 .venv/bin/python -m unittest -q
-node --test edge/worker.test.mjs
+node --test "edge/*.test.mjs"
 uvx ruff@0.14.9 check
 uv build
 ```
@@ -33,7 +33,8 @@ That reviews the pull request in one process, with no server or queue, and print
 | A local diff, patches only | `garmrr review --local --base origin/main` |
 | Fly Sprites | `garmrr sandbox-check` |
 | Langfuse | `garmrr trace-check` |
-| Worker and queue logic | `node --test edge/worker.test.mjs` |
+| Worker, queue and review queue logic | `node --test "edge/*.test.mjs"` |
+| Review queue with sample data | `node edge/preview/server.mjs` |
 | Edge, queue, garmrr and Sprites together | `docker compose up -d --build --wait edge garmrr`, then `garmrr send <PR link>` |
 
 `send` signs the event GitHub would send, so it needs no tunnel and no change to the app. A commit that was already reviewed is skipped.
@@ -46,7 +47,7 @@ That reviews the pull request in one process, with no server or queue, and print
 | [`src/garmrr/sandbox/`](src/garmrr/sandbox/README.md) | Where the code of a pull request runs: a Fly Sprite or a Docker container |
 | [`src/garmrr/server/`](src/garmrr/server/README.md) | The GitHub App: jobs, pull requests, storage and wording |
 | [`src/garmrr/cli/`](src/garmrr/cli/README.md) | The `garmrr` command |
-| `edge/` | `worker.mjs` receives webhooks and drives the Queue. `owner.mjs` leases pull requests, `health.mjs` checks garmrr and sends alerts, `chips.mjs` draws model names |
+| `edge/` | `worker.mjs` receives webhooks and drives the Queue. `owner.mjs` leases pull requests, `health.mjs` checks garmrr and sends alerts, `chips.mjs` draws model names. The [review queue](docs/queue.md) is `app/` in the browser, `queue.mjs` its API, `session.mjs` the sign-in, `github.mjs` GitHub as the signed-in person, `sections.mjs` the rules and `findings.mjs` the reader of garmrr's comments. `preview/` plays GitHub with sample data |
 | `evals/` | Labeled cases, recorded sessions and the offline runner. Not shipped in the package |
 | `tests/`, `deploy/`, `site/` | Tests, deployment helpers and the website |
 
