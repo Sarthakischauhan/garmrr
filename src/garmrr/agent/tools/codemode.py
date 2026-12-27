@@ -13,7 +13,7 @@ from core_harness import Tool
 from core_harness.tool_runner import current_nested_runner
 from core_harness.types import ToolCall
 
-CALLED = ("bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "skill", "mcp")
+CALLED = ("bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "message_agent", "skill", "mcp")
 CALLS = 64
 OUTPUT = 128_000
 LIMITS = monty.ResourceLimits(max_feed_duration_secs=10, max_memory=64 * 1024 * 1024)
@@ -59,7 +59,7 @@ class Codemode:
             "named arguments and returns text, which starts with `error:` if it failed. `asyncio.gather` runs calls "
             "side by side:\n"
             "import asyncio\n"
-            "found = await asyncio.gather(*[spawn_agent(profile='scout', task=f'Who calls {name}?') for name in names])\n"
+            "found = await asyncio.gather(*[spawn_agent(prompt=f'Who calls {name}?', background=False) for name in names])\n"
             f"print([text for text in found if 'src/' in text])\nUp to {CALLS} calls. No files, network or packages of its own: "
             "use `bash` to work with files. What `bash` returns ends with a line such as `exit=0`. "
             "`report` and `finish` are not available, so read what a script found before you report it."

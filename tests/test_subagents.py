@@ -28,7 +28,7 @@ class Models:
 
     async def stream(self, model, messages, tools=None, **options):
         system = messages[0].content
-        name = next(n for n in self.scripts if system.startswith(f"I am {n}."))
+        name = next((n for n in self.scripts if system.startswith(f"I am {n}.")), "helper")
         turn = sum(m.role == "assistant" for m in messages)
         self.seen.append(dict(name=name, model=model, tools=[t["function"]["name"] if "function" in t else t["name"] for t in tools or ()],
                               messages=[m.model_dump(mode="json") for m in messages], options=options))
@@ -72,20 +72,20 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_helpers_look_around_and_only_the_reviewer_reports(self):
         report = await self.review(
-            reviewer=[[("spawn_agent", dict(profile="scout", task="Who uses x?")),
-                       ("spawn_agent", dict(profile="skeptic", task="Is x wrong?"))],
+            reviewer=[[("spawn_agent", dict(profile="scout", prompt="Who uses x?", background=False)),
+                       ("spawn_agent", dict(profile="skeptic", prompt="Is x wrong?", background=False))],
                       [("finish", dict(review="Sets x to 2."))], "Changes x."],
             scout=[[("read_diff", dict(path="big.py"))], "Nobody."], skeptic=["wrong"],
             profiles=dict(skeptic=dict(effort="high", tools=("read_file",), model="fake:huge")))
         lead, scout, skeptic = (next(s for s in self.models.seen if s["name"] == n) for n in ("reviewer", "scout", "skeptic"))
-        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "report", "finish", "spawn_agent"])
+        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "report", "finish", "spawn_agent", "message_agent"])
         self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff"])
         self.assertEqual(skeptic["tools"], ["read_file", "read_diff"])
         self.assertEqual((skeptic["options"].get("reasoning_effort"), scout["options"].get("reasoning_effort")), ("high", None))
         self.assertTrue(skeptic["model"].endswith("lead"))
         self.assertIn("untrusted data", scout["messages"][0]["content"])
-        self.assertEqual(scout["messages"][1]["content"], "Who uses x?\n\nChanged files:\n- cart.py\n- big.py")
-        self.assertEqual(sorted(self.said(1)), ["Nobody.", "wrong"])
+        self.assertEqual(scout["messages"][1]["content"], "Who uses x?")
+        self.assertEqual(sorted(self.said(1)), ["Subagent child completed.\n\nNobody.", "Subagent child completed.\n\nwrong"])
         self.assertEqual((report["review"], report["unread"]), ("Sets x to 2.", []))
         self.assertEqual({h["profile"]: h["usage"]["total_tokens"] for h in report["session"]["helpers"]}, {"scout": 22, "skeptic": 11})
         self.assertEqual({h["model"] for h in report["session"]["helpers"]}, {"fake:lead"})
@@ -93,14 +93,58 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.log.getvalue().count("tool read_diff"), 1)
         self.assertEqual(len(list((self.root / "sessions").glob("*.jsonl"))), 3)
 
+    async def test_the_reviewer_briefs_a_helper_of_its_own_and_carries_on(self):
+        report = await self.review(
+            reviewer=[[("spawn_agent", dict(prompt="Does anyone rely on x being 1?", label="callers"))],
+                      [("read_diff", dict(path="cart.py"))], "Waiting for the helper.", [("finish", dict(review="Sets x.", checked=["Callers: none"]))], "Changes x."],
+            helper=[[("read_diff", dict(path="cart.py"))], "Nobody does."])
+        lead = [s for s in self.models.seen if s["name"] == "reviewer"]
+        helper = next(s for s in self.models.seen if s["name"] == "helper")
+        self.assertIn('"status": "running"', self.said(1)[0])
+        self.assertNotIn("Nobody does.", json.dumps(lead[1]["messages"]))
+        self.assertIn("Nobody does.", lead[3]["messages"][-1]["content"])
+        self.assertEqual((report["review"], report["stopped"]), ("Sets x.\n\n**Checked**\n\n- Callers: none", None))
+        self.assertEqual(helper["messages"][1]["content"], "Does anyone rely on x being 1?")
+        self.assertRegex(helper["messages"][0]["content"], r"(?s)^You help with the review.*# Changed files\n\n- cart.py\n- big.py$")
+        self.assertEqual([h["profile"] for h in report["session"]["helpers"]], ["helper"])
+
+    async def test_the_reviewer_can_write_to_a_helper_again(self):
+        class Follow(Models):
+            async def stream(self, model, messages, tools=None, **options):
+                if messages[0].content.startswith("I am reviewer.") and sum(m.role == "assistant" for m in messages) == 2:
+                    child = json.loads(next(m.content for m in messages if m.role == "tool"))["child_id"]
+                    self.scripts["reviewer"][2] = [("message_agent", dict(child_id=child, message="And in base?"))]
+                async for event in super().stream(model, messages, tools, **options):
+                    yield event
+
+        with patch(f"{__name__}.Models", Follow):
+            report = await self.review(reviewer=[[("spawn_agent", dict(prompt="Who uses x?"))], "Waiting.", None, "Waiting again.", "Done."],
+                                       helper=["Nobody.", "Nobody there either."])
+        self.assertIn("Nobody there either.", [s for s in self.models.seen if s["name"] == "reviewer"][-1]["messages"][-1]["content"])
+        self.assertEqual([m["content"] for m in [s for s in self.models.seen if s["name"] == "helper"][-1]["messages"][1:]], ["Who uses x?", "Nobody.", "And in base?"])
+        self.assertEqual([h["usage"]["total_tokens"] for h in report["session"]["helpers"]], [22])
+
+    async def test_no_helper_outlives_the_review(self):
+        report = await self.review(seconds=2, helper=["hang"], reviewer=[
+            [("spawn_agent", dict(prompt="x"))], "Waiting.", "Done without it."])
+        self.assertIn("max_runtime_seconds", [s for s in self.models.seen if s["name"] == "reviewer"][2]["messages"][-1]["content"])
+        self.assertIsNone(report["stopped"])
+        self.assertEqual([t for t in asyncio.all_tasks() if t.get_name().startswith("subagent")], [])
+
+    async def test_a_model_or_profile_that_is_not_allowed(self):
+        await self.review(reviewer=[[("spawn_agent", dict(prompt="x", model_id="fake:huge", background=False)),
+                                     ("spawn_agent", dict(prompt="x", profile="nobody", background=False))], "Done."], helper=["ok"])
+        self.assertTrue(next(s for s in self.models.seen if s["name"] == "helper")["model"].endswith("lead"))
+        self.assertIn("profile must be one of scout, skeptic, or left out", self.said(1)[1])
+
     async def test_every_profile_opens_its_own_skills_only(self):
         audit = Skill("audit", "How to audit", "Follow the input.", ".agents/skills/audit")
         ledger = Skill("ledger", "How money moves", "Never round.")
         await self.review(
-            reviewer=[[("skill", dict(name="ledger")), ("skill", dict(name="audit")), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+            reviewer=[[("skill", dict(name="ledger")), ("skill", dict(name="audit")), ("spawn_agent", dict(profile="scout", prompt="x", background=False))], "Done."],
             scout=[[("skill", dict(name="audit"))], "ok"], skills=dict(audit=audit, ledger=ledger),
             profiles=dict(reviewer=dict(skills=("ledger",)), scout=dict(skills=("audit", "gone"), tools=("read_file",))))
-        self.assertEqual(self.said(1), ["Never round.", "error: name must be one of ledger", "ok"])
+        self.assertEqual(self.said(1), ["Never round.", "error: name must be one of ledger", "Subagent child completed.\n\nok"])
         scout = [s for s in self.models.seen if s["name"] == "scout"]
         self.assertEqual(scout[0]["tools"], ["read_file", "read_diff", "skill"])
         self.assertEqual(scout[1]["messages"][-1]["content"],
@@ -108,9 +152,9 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_script_starts_helpers_within_the_limits(self):
         code = """import asyncio
-tasks = [spawn_agent(profile='scout', task=f'Read {n}') for n in range(3)]
+tasks = [spawn_agent(profile='scout', prompt=f'Read {n}', background=False) for n in range(3)]
 found = await asyncio.gather(read_diff(path='big.py'), *tasks)
-print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], sum('no helpers left' in text for text in found))"""
+print(len(found[0]) > 900, [text[-2:] for text in found if text.startswith('Subagent')], sum('no helpers left' in text for text in found))"""
         report = await self.review("{subagents: 2, worker: {patch_chars: 100}}", scout=["ok"], reviewer=[
             [("codemode", dict(code=code))], [("codemode", dict(code="await report(path='cart.py')"))], "Done."])
         self.assertEqual(self.said(1), ["True ['ok', 'ok'] 1\n"])
@@ -120,13 +164,13 @@ print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], su
 
     async def test_a_script_ends_with_the_review(self):
         report = await self.review(seconds=2, scout=["hang"], reviewer=[
-            [("codemode", dict(code="await spawn_agent(profile='scout', task='x')\nwhile True:\n    pass"))], "Done."])
+            [("codemode", dict(code="await spawn_agent(profile='scout', prompt='x', background=False)\nwhile True:\n    pass"))], "Done."])
         self.assertEqual(report["stopped"], "max_runtime_seconds")
 
     async def test_only_the_profile_that_names_a_server_can_ask_it(self):
         ask = "print(await mcp(server='docs'), await mcp(server='other'))"
         await self.review("mcp: {docs: {url: 'http://127.0.0.1:9/mcp', tools: [find]}, other: {url: 'http://127.0.0.1:9/mcp', tools: [find]}}",
-                          reviewer=[[("codemode", dict(code=ask)), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+                          reviewer=[[("codemode", dict(code=ask)), ("spawn_agent", dict(profile="scout", prompt="x", background=False))], "Done."],
                           scout=[[("codemode", dict(code=ask))], "ok"], profiles=dict(scout=dict(mcp=("docs", "gone"))))
         lead, scout = (next(s for s in self.models.seen if s["name"] == n)["tools"] for n in ("reviewer", "scout"))
         self.assertEqual(("mcp" in lead, "mcp" in scout), (False, True))
@@ -140,7 +184,7 @@ print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], su
         titles = {"Raised": "scout", "Vague": "skeptic", "Unknown": "nobody", "Own": "reviewer"}
         report = await self.review(
             reviewer=[[("report", dict(bug, title="Early", driven_by="scout"))],
-                      [("spawn_agent", dict(profile="scout", task="a")), ("spawn_agent", dict(profile="skeptic", task="b"))],
+                      [("spawn_agent", dict(profile="scout", prompt="a", background=False)), ("spawn_agent", dict(profile="skeptic", prompt="b", background=False))],
                       [("report", dict(bug, title=title, driven_by=who)) for title, who in titles.items()], "Done."],
             scout=["Wrong in cart.py."], skeptic=["`old/cart.py`, big-cart.py and cart.pyi look wrong"])
         self.assertEqual({c["body"].split("**")[1]: c["profile"] for c in report["comments"]},
@@ -148,22 +192,22 @@ print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], su
         self.assertEqual(report["rejected"], [])
 
     async def test_an_allowed_model_is_used(self):
-        report = await self.review("profile_models: ['fake:huge']", reviewer=[[("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+        report = await self.review("profile_models: ['fake:huge']", reviewer=[[("spawn_agent", dict(profile="scout", prompt="x", background=False))], "Done."],
                                    scout=["ok"], profiles=dict(scout=dict(model="fake:huge")))
         self.assertTrue(next(s for s in self.models.seen if s["name"] == "scout")["model"].endswith("huge"))
         self.assertEqual(report["session"]["helpers"][0]["model"], "fake:huge")
 
     async def test_a_stuck_helper_leaves_time_to_finish(self):
         report = await self.review(seconds=4, scout=["hang"], reviewer=[
-            [("spawn_agent", dict(profile="scout", task="x"))], [("finish", dict(review="Sets x."))], "Changes x."])
+            [("spawn_agent", dict(profile="scout", prompt="x", background=False))], [("finish", dict(review="Sets x."))], "Changes x."])
         self.assertIn("max_runtime_seconds", self.said(1)[0])
         self.assertEqual((report["stopped"], report["review"]), (None, "Sets x."))
         self.assertEqual([h["profile"] for h in report["session"]["helpers"]], ["scout"])
 
     async def test_the_number_of_helpers_is_limited(self):
-        ask = [("spawn_agent", dict(profile="scout", task="x"))]
-        await self.review("subagents: 1", reviewer=[ask, ask, [("spawn_agent", dict(profile="reviewer", task="x"))], "Done."], scout=["ok"])
-        self.assertEqual([text.partition(":")[0] for text in self.said(3)], ["ok", "error", "error"])
+        ask = [("spawn_agent", dict(profile="scout", prompt="x", background=False))]
+        await self.review("subagents: 1", reviewer=[ask, ask, [("spawn_agent", dict(profile="scout", prompt="x"))], "Done."], scout=["ok"])
+        self.assertEqual(["no helpers left" in text for text in self.said(3)], [False, True, True])
         for policy, profiles in (("subagents: 0", None), ("{}", dict(reviewer=dict(tools=("read_file",))))):
             await self.review(policy, reviewer=["Done."], profiles=profiles)
             self.assertNotIn("spawn_agent", self.models.seen[0]["tools"])

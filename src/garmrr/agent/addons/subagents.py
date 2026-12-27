@@ -1,69 +1,97 @@
-"""Let the reviewer ask other profiles for help, within the limits of the review."""
+"""Symphony's own subagents, told who the profiles are and how much time and money a review has.
 
+The reviewer briefs a helper however it likes, with or without a profile, waits for it or carries on, and can write to it again.
+"""
+
+import asyncio
 import time
 
-from core_harness import ChildConfig, CompactionAddon, SubagentAddon, Tool
+from core_harness import Addon, ChildConfig, CompactionAddon, SubagentAddon
 
 from garmrr.agent.addons.journal import Journal
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.prompts import HELPER
 from garmrr.agent.settings import Settings, policy
 
-OWN = ("spawn_agent", "report", "finish", "skill", "mcp")
+OWN = ("spawn_agent", "message_agent", "report", "finish", "skill", "mcp")
+ENDED = ("agent_completed", "agent_failed")
+
+
+class Helper(Addon):
+    name = "helper"
+
+    def __init__(self, team, who):
+        self.team, self.who = team, who
+        self.trace, self.elapsed = Trace(who.name if who else "helper"), None
+
+    def attach(self, harness):
+        self.id, self.model, self.started = harness.agent_id, harness.model_id, time.monotonic()
+        seconds = None if self.team.left_seconds is None else max(1, self.team.left_seconds / 2)
+        harness.limits = self.team.lead.limits.model_copy(update={"max_runtime_seconds": seconds})
+        harness.max_turns = self.team.lead.max_turns
+        if self.who:
+            harness.reasoning_effort = self.who.effort or harness.reasoning_effort
+            for tool in self.team.equip(self.who):
+                harness.register_tool(tool)
 
 
 class Subagents(SubagentAddon):
     def __init__(self, profiles, files, equip, seconds=None):
-        super().__init__(exclude_tools=OWN)
+        super().__init__(exclude_tools=OWN, configure=self.profile, background=True)
         self.profiles = {profile.name: profile for profile in profiles}
-        self.equip = equip
-        self.files = "\n".join(f"- {file['filename']}" for file in files)
+        self.equip, self.left = equip, policy().subagents
+        self.rules = HELPER + "\n\n# Changed files\n\n" + "\n".join(f"- {file['filename']}" for file in files)
         self.deadline = None if seconds is None else time.monotonic() + seconds
-        self.left = policy().subagents
-        self.sessions, self.answers = [], {name: [] for name in self.profiles}
+        self.helpers, self.answers = [], {name: [] for name in self.profiles}
 
-    def build_child(self, parent, identity, *, config):
-        child = super().build_child(parent, identity, config=config)
-        seconds = None if self.deadline is None else max(1, (self.deadline - time.monotonic()) / 2)
-        child.limits = parent.limits.model_copy(update={"max_runtime_seconds": seconds})
-        child.max_turns, who = parent.max_turns, self.profiles[identity.label]
-        child.reasoning_effort = who.effort or parent.reasoning_effort
-        for tool in self.equip(who):
-            child.register_tool(tool)
-        return child
+    @property
+    def left_seconds(self):
+        return None if self.deadline is None else self.deadline - time.monotonic()
 
-    def make_spawn_tool(self, harness):
-        async def spawn_agent(profile=None, task=None):
-            who = self.profiles.get(profile)
-            if who is None:
-                return f"error: profile must be one of {', '.join(self.profiles)}"
-            if not isinstance(task, str) or not task.strip():
-                return "error: task must not be empty"
-            if self.left == 0:
-                return "error: no helpers left for this review. Finish it yourself"
-            if self.left is not None:
-                self.left -= 1
-            model = policy().allowed(who.model)
-            started, trace = time.monotonic(), Trace(who.name)
-            try:
-                result = await self.spawn(harness, f"{task}\n\nChanged files:\n{self.files}", label=who.name, config=ChildConfig(
-                    model_id=model, system_prompt=who.introduce(HELPER),
-                    tool_names=None if who.tools is None else (*who.tools, "read_diff"),
-                    addon_factory=lambda _: [trace, CompactionAddon(), Journal(Settings.load().session_dir)]))
-            finally:
-                self.sessions.append(dict(profile=who.name, model=model or harness.model_id, usage=trace.used,
-                                          elapsed=round(time.monotonic() - started, 3)))
-            if not result.output_text:
-                return "error: the helper said nothing"
-            self.answers[who.name].append(result.output_text)
-            return result.output_text
+    @property
+    def sessions(self):
+        return [dict(profile=h.trace.profile, model=h.model, usage=h.trace.used,
+                     elapsed=round(h.elapsed or time.monotonic() - h.started, 3)) for h in self.helpers]
 
+    def attach(self, harness):
+        super().attach(harness)
+        self.lead = harness
+        harness.sink.subscribe(self.heard)
+        models = policy().profile_models
+        choice = f"model_id can be {', '.join(models)}" if models else "Leave model_id out"
         roster = "\n".join(f"- {profile.name}: {profile.description}" for profile in self.profiles.values())
-        return Tool(spawn_agent, name="spawn_agent", parallel=True, description=(
-            "Ask another agent for help and wait for its answer. It has its own context, works in the same checkout and knows "
-            "only what you write in task. Ask several in one turn to run them side by side. Most reviews need none. "
-            f"Check what matters in an answer before you rely on it. Profiles:\n{roster}"
-        ), parameters={"type": "object", "required": ["profile", "task"], "properties": {
-            "profile": {"type": "string", "enum": list(self.profiles)},
-            "task": {"type": "string", "description": "The question, with the paths, lines and facts needed to answer it"},
-        }})
+        harness.tools["spawn_agent"].description += (
+            " A helper works in the same checkout and has the list of changed files. Most small changes need none. Check what "
+            "matters in an answer before you rely on it. If only waiting is left, reply without a tool call: the next answer "
+            f"starts your next turn. {choice}. Leave profile out for a job of your own, or use one of these:\n{roster}")
+
+    def profile(self, *, profile=None, model_id=None, **_):
+        who = self.profiles.get(profile)
+        if profile and who is None:
+            raise ValueError(f"profile must be one of {', '.join(self.profiles)}, or left out")
+        if self.left == 0:
+            raise ValueError("no helpers left for this review. Finish it yourself or write to one you have")
+        if self.left is not None:
+            self.left -= 1
+        helper = Helper(self, who)
+        self.helpers.append(helper)
+        return ChildConfig(
+            model_id=policy().allowed(model_id) or policy().allowed(who and who.model) or self.lead.model_id,
+            system_prompt=who.introduce(self.rules) if who else self.rules,
+            tool_names=(*who.tools, "read_diff") if who and who.tools is not None else None,
+            addon_factory=lambda _: [helper.trace, CompactionAddon(), Journal(Settings.load().session_dir), helper])
+
+    def heard(self, name, payload):
+        helper = next((h for h in self.helpers if name in ENDED and h.id == payload.get("child_id")), None)
+        if helper:
+            helper.elapsed = time.monotonic() - helper.started
+            if helper.who and payload.get("output_text"):
+                self.answers[helper.who.name].append(payload["output_text"])
+
+    async def after_turn(self, *, had_tool_calls, **_):
+        running = [r.task for r in self.lead.child_tasks.values() if r.task and not r.task.done()]
+        if running and not had_tool_calls:
+            await asyncio.wait(running, timeout=self.left_seconds, return_when=asyncio.FIRST_COMPLETED)
+
+    async def after_run(self, **_):
+        await self.lead.shutdown_children()
