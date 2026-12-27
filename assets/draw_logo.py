@@ -46,7 +46,8 @@ for y, row in enumerate(rows):
         if c != ".":
             rects.append(f'<rect x="{x}" y="{y}" width="1" height="1" fill="{colors[c]}"/>')
 open(f"{out}/garmrr.svg", "w").write(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" width="512" height="512" shape-rendering="crispEdges">' + "".join(rects) + "</svg>\n")
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" width="512" height="512" '
+    'shape-rendering="crispEdges">' + "".join(rects) + "</svg>\n")
 img = Image.new("RGB", (n, n))
 for y, row in enumerate(rows):
     for x, c in enumerate(row):

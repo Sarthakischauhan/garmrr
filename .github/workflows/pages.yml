@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - site/**
+      - packages/site/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 permissions:
@@ -24,6 +24,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: packages/site
       - id: deployment
         uses: actions/deploy-pages@v4

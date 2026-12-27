@@ -2,7 +2,9 @@
 #   GitHub -> tunnel -> edge (Worker, Queue, Durable Object) <-> garmrr -> Fly Sprites
 services:
   edge:
-    build: edge
+    build:
+      context: packages
+      dockerfile: worker/Dockerfile
     init: true
     restart: unless-stopped
     ports:
@@ -25,7 +27,7 @@ services:
       retries: 12
 
   garmrr:
-    build: .
+    build: packages/reviewer
     init: true
     restart: unless-stopped
     stop_grace_period: 30s  # Time to cancel a review, delete its Sprite and send its trace.
@@ -34,7 +36,7 @@ services:
         condition: service_healthy
     volumes:
       - data:/data
-      - ${GARMRR_RUN_CONFIG:-./src/garmrr/agent/runs.yaml}:/etc/garmrr-runs.yaml:ro
+      - ${GARMRR_RUN_CONFIG:-./packages/reviewer/src/garmrr/agent/runs.yaml}:/etc/garmrr-runs.yaml:ro
       - ./app.pem:/run/app.pem:ro
     environment:
       COORDINATOR_URL: http://edge:8787

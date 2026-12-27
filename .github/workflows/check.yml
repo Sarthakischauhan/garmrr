@@ -26,6 +26,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/reviewer
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,8 +42,8 @@ jobs:
       - run: uv sync --locked --all-extras
       - run: .venv/bin/python -m tests.instant
       - run: .venv/bin/python -m unittest -q
-      - run: node --test "edge/tests/*.test.mjs"
-      - run: uvx ruff@0.14.9 check
+      - run: node --test "../*/tests/*.test.mjs"
+      - run: uvx ruff@0.14.9 check --config pyproject.toml . ../../assets ../../.agents ../../.github
       - run: uv build
       - name: Smoke test the image
         run: |
@@ -50,6 +53,7 @@ jobs:
           trap 'docker logs garmrr; docker rm -f garmrr' EXIT
           curl --fail --retry 12 --retry-delay 2 --retry-all-errors http://127.0.0.1:18080/readyz
       - name: Run the Compose setup
+        working-directory: .
         env:
           APP_ID: "1"
           BOT_LOGIN: garmrr[bot]
@@ -61,8 +65,8 @@ jobs:
           openssl genrsa -out app.pem 2048
           trap 'docker compose logs edge garmrr; docker compose down --volumes' EXIT
           docker compose up --detach --build --wait edge garmrr
-          python deploy/check_compose.py
+          python .github/scripts/check_compose.py
       - uses: actions/upload-artifact@v4
         with:
           name: distributions
-          path: dist/
+          path: packages/reviewer/dist/
