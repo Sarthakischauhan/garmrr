@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!src/garmrr
+**/__pycache__
+**/*.pyc
+!pyproject.toml
+!uv.lock
+!README.md

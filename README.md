@@ -50,20 +50,19 @@ flowchart TD
     P --> GH
 ```
 
-The agent runs on [Symphony](https://github.com/Sarthakischauhan/symphony). `docker compose up` runs the same pieces on one machine. [How garmrr works](docs/architecture.md) has the details, and [evals](packages/reviewer/evals/README.md) shows how its reviews are measured.
+The agent runs on [Symphony](https://github.com/Sarthakischauhan/symphony). `docker compose up` runs the same pieces on one machine. [How garmrr works](docs/architecture.md) has the details, and [evals](evals/README.md) shows how its reviews are measured.
 
 ## Where things are
 
-The code is in [packages](packages/README.md), and each folder there explains itself.
-
 | | |
 | --- | --- |
-| [`reviewer/`](packages/reviewer/README.md) | Reviews pull requests. The agent, the server that posts for it, the `garmrr` command and the evals. Python, runs on Render |
-| [`worker/`](packages/worker/README.md) | Receives GitHub's webhooks, queues them for the reviewer, and answers the review queue. Cloudflare Worker |
-| [`review-queue/`](packages/review-queue/README.md) | The review queue people see in the browser. The Worker serves it |
-| [`site/`](packages/site/README.md) | The landing page. GitHub Pages |
-
-[`docs/`](docs/) holds the guides. `assets/` holds the logo and the chips that posted comments load, so it cannot move.
+| [`src/garmrr/`](src/garmrr/README.md) | The Python package: the agent, its sandbox, the server that posts for it and the `garmrr` command |
+| [`src/worker/`](src/worker/README.md) | The Cloudflare Worker: takes GitHub's webhooks, queues them for garmrr and answers the review queue |
+| [`src/web/`](src/web/README.md) | The review queue in the browser. The Worker serves it |
+| [`evals/`](evals/README.md) | How good the reviews are. Never part of the package |
+| `tests/` | One folder for each part: `agent`, `sandbox`, `server`, `cli`, `evals`, `worker` and `web` |
+| [`docs/`](docs/) | The guides |
+| [`site/`](site/README.md), `assets/` | The landing page, and the logo and chips that posted comments load |
 
 ## License
 

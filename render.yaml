@@ -6,8 +6,7 @@ services:
     plan: free
     numInstances: 1
     autoDeployTrigger: "off"
-    dockerfilePath: ./packages/reviewer/Dockerfile
-    dockerContext: ./packages/reviewer
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /readyz
     envVars:
       - key: COORDINATOR_URL

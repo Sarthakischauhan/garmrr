@@ -1,0 +1,6 @@
+*
+!worker/*.mjs
+!worker/wrangler.jsonc
+!worker/delivery
+!worker/api
+!web/app

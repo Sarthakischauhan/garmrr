@@ -6,9 +6,9 @@ Self-hosted GitHub App that reviews pull requests using one Symphony agent in an
 
 Flow: GitHub -> Cloudflare Worker -> Queue -> `POST /jobs` -> one Fly Sprite per PR -> posted review (Durable Object holds the lease; hosts are stateless, GitHub is the durable record, every step must be idempotent).
 
-Packages: `packages/reviewer/` (Python), `packages/worker/` (Cloudflare Worker + Durable Object), `packages/review-queue/` (its UI in `app/`, no build step), `packages/site/`. The UI may import the Worker's `sample/`; the Worker imports neither of the others. Keep the root to what has to be there.
+`src/` holds `garmrr/` (the Python package), `worker/` (Cloudflare Worker + Durable Object) and `web/` (the review queue it serves, `web/app/`, no build step). This is a Python project: `web/` may import the `sample/` data of `worker/`, nothing else crosses between the three. Keep the root small.
 
-Layers of `packages/reviewer/` (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not know each other; in the server `api` -> `services` -> `adapters`, `repositories`; all may use `models`; enforced by `packages/reviewer/tests/test_boundaries.py`):
+Layers of `src/garmrr/` (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not know each other; in the server `api` -> `services` -> `adapters`, `repositories`; all may use `models`; enforced by `tests/test_boundaries.py`):
 
 | Path | Responsibility |
 | --- | --- |
@@ -26,12 +26,11 @@ Layers of `packages/reviewer/` (one-way calls: `cli` and `server` -> `agent`, `s
 ## How
 
 ```sh
-cd packages/reviewer
 uv sync --locked --all-extras
 .venv/bin/python -m tests.instant
 .venv/bin/python -m unittest -q
-node --test "../*/tests/*.test.mjs"
-uvx ruff@0.14.9 check --config pyproject.toml . ../../assets ../../.agents ../../.github
+node --test "tests/*/*.test.mjs"
+uvx ruff@0.14.9 check
 ```
 
 - Pull request code runs only inside the Sprite sandbox; nothing it returns is trusted.
@@ -44,7 +43,7 @@ uvx ruff@0.14.9 check --config pyproject.toml . ../../assets ../../.agents ../..
 
 - Name a file after what it holds or does (`verdict.py`), not after a role (`responder.py`, `helpers.py`, `manager.py`).
 - A tool or addon file has the name of its tool or addon. Python files use snake_case. Guides go in `docs/`.
-- A test goes in the folder of the layer it covers, such as `packages/reviewer/tests/agent/`. Only tests of the whole repository are directly in `tests/`.
+- A test goes in the folder of the layer it covers, such as `tests/agent/` or `tests/web/`. Only tests of the whole repository are directly in `tests/`.
 
 ## Code
 
@@ -57,9 +56,9 @@ uvx ruff@0.14.9 check --config pyproject.toml . ../../assets ../../.agents ../..
 ## Progressive disclosure
 
 Read only what the task needs:
-- Each package and layer has a `README.md` listing its files and scope—read before adding a file and keep it updated.
+- Each folder of `src/` and each layer has a `README.md` listing its files and scope—read before adding a file and keep it updated.
 - `docs/product.md` (product promises), `docs/architecture.md` (event flow, sandboxes, tracing), `docs/usage.md` (commands/settings), `docs/queue.md` (review queue), `docs/setup.md`, `docs/render.md`.
-- `docs/CONTRIBUTING.md` (targeted tests), `packages/reviewer/evals/README.md` (before changing prompts or tools).
+- `docs/CONTRIBUTING.md` (layout and targeted tests), `evals/README.md` (before changing prompts or tools).
 
 <important if="you are opening a pull request or writing its description">
 Read `.agents/skills/write-pull-requests/SKILL.md`.

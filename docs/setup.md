@@ -25,7 +25,7 @@ Run everything on your machine with Docker (step 3), or on free hosting with [Re
 
 ## 2. Model key
 
-Edit [runs.yaml](../packages/reviewer/src/garmrr/agent/runs.yaml) or set `GARMRR_RUN_CONFIG` to a trusted YAML file. Restart after editing. Keep keys in `.env`. Set both provider and model together. For example, to spend more reasoning on reviews, edit the existing defaults and stages.
+Edit [runs.yaml](../src/garmrr/agent/runs.yaml) or set `GARMRR_RUN_CONFIG` to a trusted YAML file. Restart after editing. Keep keys in `.env`. Set both provider and model together. For example, to spend more reasoning on reviews, edit the existing defaults and stages.
 
 ```yaml
 defaults:
