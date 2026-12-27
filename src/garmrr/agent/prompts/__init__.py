@@ -1,16 +1,13 @@
 from importlib.resources import files
 
+from garmrr.agent.skills import BUNDLED
+
 
 def load(name):
     return files(__package__).joinpath(name + ".md").read_text(encoding="utf-8").strip()
 
 
-def skill(name):
-    text = files("garmrr.agent").joinpath("skills", name, "SKILL.md").read_text(encoding="utf-8")
-    return text.split("---\n", 2)[2].strip()
-
-
-REVIEW = load("review") + "\n\n# Writing the review\n\n" + skill("write-review")
-SETTLE = "\n\n# Earlier findings\n\n" + skill("settle-findings")
+REVIEW = load("review") + "\n\n# Writing the review\n\n" + BUNDLED["write-review"].text
+SETTLE = "\n\n# Earlier findings\n\n" + BUNDLED["settle-findings"].text
 HELPER = load("helper")
 ANSWER = load("answer")

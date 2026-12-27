@@ -94,6 +94,7 @@ The reviewer sees the description of each profile and decides whether it needs h
 | `instructions` | Who the agent is and what it cares about. Required |
 | `description` | When to ask it. Without one, the first line of the instructions |
 | `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff` and `spawn_agent`. `read_diff` is always there |
+| `skills` | Up to ten [skills](#skills) it can open |
 | `effort` | `minimal`, `low`, `medium`, `high` or `xhigh` |
 | `model` | Such as `openai:gpt-5.4`. Used only if whoever runs garmrr lists it under `profile_models` in the [run policy](architecture.md#run-policy) |
 | `name` | Optional. Must match the file name |
@@ -101,7 +102,23 @@ The reviewer sees the description of each profile and decides whether it needs h
 - A profile adds to the rules of a review and cannot remove them. What counts as a bug, the evidence and the verdict stay the same.
 - The base branch decides, so a pull request that edits a profile is still reviewed by the old one.
 - A file with a mistake is left out. So is a second file with the same name (`sql.yaml` and `sql.yml`) and any after the first 20. The details say why, and that review does not approve.
-- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description` and `effort` yet.
+- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort` and `skills` yet.
+
+### Skills
+
+A skill is a `SKILL.md` that says how to do one job, in the [Agent Skills](https://agentskills.io) format. Put it in `.agents/skills/NAME/` on the base branch and name it in a profile:
+
+```yaml
+# .agents/profiles/security.yaml
+description: Looks for security holes. Use it when a change touches sign-in, permissions, secrets or outside input
+skills: [security-audit]
+instructions: |
+  You break into systems for a living. Follow outside input to the place where it does harm.
+```
+
+The agent sees the name and description of its skills and opens one when the job comes up, so an unused skill costs almost nothing. Scripts and other files next to the `SKILL.md` can be read, and run in the sandbox, where there is no network. To give the lead a skill, name it in your `reviewer.yaml`.
+
+A skill that is missing or has a mistake is left out. The details say why, and that review does not approve. A text can be up to 30,000 characters.
 
 ### Which profile drove a finding
 

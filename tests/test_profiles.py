@@ -15,8 +15,8 @@ from tests.fixtures import encode
 class ProfileTests(unittest.TestCase):
     def test_fields(self):
         full = parse("payments", "name: payments\ndescription: Knows billing\ninstructions: Follow the money.\n"
-                                 "model: openai:gpt-5.4\neffort: high\ntools: [bash]\n")
-        self.assertEqual(full, Profile("payments", "Follow the money.", "Knows billing", "openai:gpt-5.4", "high", ("bash",)))
+                                 "model: openai:gpt-5.4\neffort: high\ntools: [bash]\nskills: [ledger, ledger]\n")
+        self.assertEqual(full, Profile("payments", "Follow the money.", "Knows billing", "openai:gpt-5.4", "high", ("bash",), ("ledger",)))
         self.assertTrue(full.allows("bash") and not full.allows("spawn_agent"))
 
     def test_a_symphony_profile_works_as_it_is(self):
@@ -29,6 +29,8 @@ class ProfileTests(unittest.TestCase):
             ("a", "instructions: x\npermissions: all", "unknown field"), ("a", "name: b\ninstructions: x", "match the file name"),
             ("a", "instructions: x\neffort: max", "effort must be"), ("a", "instructions: x\neffort: [low]", "effort must be"), ("a", "instructions: x\ntools: bash", "list of names"),
             ("a", "instructions: x\ntools: [report]", "may only name bash"), ("a", "instructions: 3", "must be text"),
+            ("a", "instructions: x\nskills: ledger", "skills must be a list of names"), ("a", "instructions: x\nskills: [../../etc]", "skills must be a list of names"),
+            ("a", f"instructions: x\nskills: [{', '.join('abcdefghijk')}]", "up to 10"),
             ("a b", "instructions: x", "letters, digits"),
         ):
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):

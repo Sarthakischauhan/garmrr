@@ -5,6 +5,7 @@ Data and rules that work without the outside world: no network, files, database 
 | | |
 | --- | --- |
 | `profile.py` | The rules for a profile in `.agents/profiles/` |
+| `skill.py` | The rules for a `SKILL.md` |
 | `diff.py` | Patches: which lines can hold a comment, what changed since, which lines fixed a finding |
 | `evidence.py` | Whether the source really has the code that the agent quotes |
 | `proof.py` | The script for one run of a test, and what the exit codes prove. `report` runs it |

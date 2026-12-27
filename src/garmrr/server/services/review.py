@@ -23,7 +23,7 @@ from garmrr.server.models import presentation, verdict
 from garmrr.server.models.commands import focus, helped
 from garmrr.server.models.config import GUIDANCE
 from garmrr.server.repositories.reviews import Reviews
-from garmrr.server.services import profiles, session
+from garmrr.server.services import profiles, session, skills
 from garmrr.server.services.feedback import learn, still_open
 from garmrr.server.services.live import Live, key, unseen
 from garmrr.server.settings import Settings
@@ -169,7 +169,9 @@ def agent_input(target, config, review_id, files, since):
         pr["available_labels"] = pull.available_labels(config.get("labels"), pr.get("labels") or ())
     if files:
         pr["guidance"] = guidance(pull.api, pull.root, target.base, config.get("guidance", GUIDANCE))
-        pr["profiles"], pr["notes"] = profiles.load(pull, target.base)
+        pr["profiles"], ignored = profiles.load(pull, target.base)
+        pr["skills"], missing = skills.load(pull, target.base, pr["profiles"].values())
+        pr["notes"] = [*ignored, *missing]
         prior, pr["rejected"] = learn(pull, target.store)
         pr["prior"] = prior[-50:]
         earlier = [f for f in still_open(pull, pr) or () if f["commit"] and (f["commit"] != target.sha or f["replies"])]

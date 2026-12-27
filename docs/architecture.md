@@ -6,7 +6,7 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 
 1. GitHub calls the Cloudflare Worker, which checks the signature and puts the event on a Queue. The Queue delivers it to `/jobs` on garmrr with a second signature.
 2. garmrr claims a 90-second lease for the pull request from a Durable Object and renews it while it works. Only one job per PR runs at a time. A job gets three attempts, or one if the model account is out of quota. Then garmrr says so in a comment on the pull request. See [failure behavior](render.md#failure-behavior-and-limits).
-3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) from the base branch. It prepares the code when `REPO_TOOLS=true`.
+3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) with their skills from the base branch. It prepares the code when `REPO_TOOLS=true`.
 4. One agent reviews the pull request in one session and decides itself what to open, run and test. It calls `report` for each bug. `report` checks the changed line, the quoted evidence and earlier comments, and runs the test if there is one. A bug that takes a crash or unlucky timing is medium unless a test reproduced it. A refusal goes back to the agent, which corrects the finding or withdraws it with a reason. `finish` is refused while one is open, and a review that ends with one is never "safe". Refusals are stored in the run report. `finish` hands in the text, the labels, the earlier findings to close and, if someone asked something, the reply. garmrr refuses it without one.
 5. garmrr filters exact repeats, ranks high severity first and publishes every eligible finding. It checks the head before publication. A running model call can finish after a push. GitHub writes and SQLite commits are separate, so the bot checks for an existing review marker on retry.
 
@@ -22,6 +22,7 @@ Either way:
 
 - The first message holds every diff, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
 - `spawn_agent` asks another profile for help. The helper has its own context and the same tools, except `report`, `finish` and `spawn_agent`. It gets half of the time that is left. The reviewer decides whether to ask, up to six times (`subagents`).
+- `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
 - If the code cannot be prepared, the review falls back to the patches and the details say so.

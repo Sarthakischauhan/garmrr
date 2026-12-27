@@ -15,6 +15,7 @@ from core_ai.types import StreamEvent
 
 from evals.replay import write_tree
 from garmrr.agent.models.profile import Profile
+from garmrr.agent.models.skill import Skill
 from garmrr.agent.profiles import BUNDLED
 from garmrr.agent.session import review_files
 
@@ -54,13 +55,13 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             write_tree(self.root / "r" / name, {"cart.py": "x = 2\n"})
         self.enterContext(patch.dict(os.environ, SNAPSHOT_ROOT=str(self.root), SESSION_DIR=str(self.root / "sessions")))
 
-    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, **scripts):
+    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, skills=None, **scripts):
         config = self.root / f"{abs(hash(policy))}.yaml"
         config.write_text(policy)
         self.models, registry, self.log = Models(**scripts), ModelRegistry(), io.StringIO()
         registry.register("fake", self.models)
         named = {n: Profile(n, f"I am {n}.", f"About {n}", **(profiles or {}).get(n, {})) for n in BUNDLED}
-        pr = dict(title="t", profiles=named, snapshot={"head": "r/head", "base": "r/base"})
+        pr = dict(title="t", profiles=named, skills=skills, snapshot={"head": "r/head", "base": "r/base"})
         with patch("core_ai.build_default_registry", return_value=registry), contextlib.redirect_stderr(self.log), \
                 patch.dict(os.environ, GARMRR_RUN_CONFIG=str(config)):
             return await review_files(pr, FILES, seconds=seconds, model="fake:lead")
@@ -91,6 +92,19 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(self.log.getvalue(), r"session \w+ scout tool read_diff success")
         self.assertEqual(self.log.getvalue().count("tool read_diff"), 1)
         self.assertEqual(len(list((self.root / "sessions").glob("*.jsonl"))), 3)
+
+    async def test_every_profile_opens_its_own_skills_only(self):
+        audit = Skill("audit", "How to audit", "Follow the input.", ".agents/skills/audit")
+        ledger = Skill("ledger", "How money moves", "Never round.")
+        await self.review(
+            reviewer=[[("skill", dict(name="ledger")), ("skill", dict(name="audit")), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+            scout=[[("skill", dict(name="audit"))], "ok"], skills=dict(audit=audit, ledger=ledger),
+            profiles=dict(reviewer=dict(skills=("ledger",)), scout=dict(skills=("audit", "gone"), tools=("read_file",))))
+        self.assertEqual(self.said(1), ["Never round.", "error: name must be one of ledger", "ok"])
+        scout = [s for s in self.models.seen if s["name"] == "scout"]
+        self.assertEqual(scout[0]["tools"], ["read_file", "read_diff", "skill"])
+        self.assertEqual(scout[1]["messages"][-1]["content"],
+                         "Follow the input.\n\nOther files of this skill are in .agents/skills/audit of the base branch.")
 
     async def test_only_a_profile_that_pointed_at_the_code_gets_the_credit(self):
         bug = dict(path="cart.py", line=1, severity="medium", happens="ordinary", explanation="It is.", fix="Undo it.",

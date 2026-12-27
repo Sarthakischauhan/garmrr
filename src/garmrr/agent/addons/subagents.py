@@ -9,13 +9,14 @@ from garmrr.agent.addons.trace import Trace
 from garmrr.agent.prompts import HELPER
 from garmrr.agent.settings import Settings, policy
 
-OWN = ("spawn_agent", "report", "finish")
+OWN = ("spawn_agent", "report", "finish", "skill")
 
 
 class Subagents(SubagentAddon):
-    def __init__(self, profiles, files, seconds=None):
+    def __init__(self, profiles, files, equip, seconds=None):
         super().__init__(exclude_tools=OWN)
         self.profiles = {profile.name: profile for profile in profiles}
+        self.equip = equip
         self.files = "\n".join(f"- {file['filename']}" for file in files)
         self.deadline = None if seconds is None else time.monotonic() + seconds
         self.left = policy().subagents
@@ -25,8 +26,10 @@ class Subagents(SubagentAddon):
         child = super().build_child(parent, identity, config=config)
         seconds = None if self.deadline is None else max(1, (self.deadline - time.monotonic()) / 2)
         child.limits = parent.limits.model_copy(update={"max_runtime_seconds": seconds})
-        child.max_turns = parent.max_turns
-        child.reasoning_effort = self.profiles[identity.label].effort or parent.reasoning_effort
+        child.max_turns, who = parent.max_turns, self.profiles[identity.label]
+        child.reasoning_effort = who.effort or parent.reasoning_effort
+        for tool in self.equip(who):
+            child.register_tool(tool)
         return child
 
     def make_spawn_tool(self, harness):
