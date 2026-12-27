@@ -78,8 +78,8 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             scout=[[("read_diff", dict(path="big.py"))], "Nobody."], skeptic=["wrong"],
             profiles=dict(skeptic=dict(effort="high", tools=("read_file",), model="fake:huge")))
         lead, scout, skeptic = (next(s for s in self.models.seen if s["name"] == n) for n in ("reviewer", "scout", "skeptic"))
-        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "read_diff", "report", "finish", "spawn_agent"])
-        self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "read_diff"])
+        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "report", "finish", "spawn_agent"])
+        self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff"])
         self.assertEqual(skeptic["tools"], ["read_file", "read_diff"])
         self.assertEqual((skeptic["options"].get("reasoning_effort"), scout["options"].get("reasoning_effort")), ("high", None))
         self.assertTrue(skeptic["model"].endswith("lead"))
@@ -105,6 +105,23 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(scout[0]["tools"], ["read_file", "read_diff", "skill"])
         self.assertEqual(scout[1]["messages"][-1]["content"],
                          "Follow the input.\n\nOther files of this skill are in .agents/skills/audit of the base branch.")
+
+    async def test_a_script_starts_helpers_within_the_limits(self):
+        code = """import asyncio
+tasks = [spawn_agent(profile='scout', task=f'Read {n}') for n in range(3)]
+found = await asyncio.gather(read_diff(path='big.py'), *tasks)
+print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], sum('no helpers left' in text for text in found))"""
+        report = await self.review("{subagents: 2, worker: {patch_chars: 100}}", scout=["ok"], reviewer=[
+            [("codemode", dict(code=code))], [("codemode", dict(code="await report(path='cart.py')"))], "Done."])
+        self.assertEqual(self.said(1), ["True ['ok', 'ok'] 1\n"])
+        self.assertIn("name 'report' is not defined", self.said(2)[1])
+        self.assertEqual(([h["profile"] for h in report["session"]["helpers"]], report["unread"]), (["scout", "scout"], []))
+        self.assertRegex(self.log.getvalue(), r"tool spawn_agent success[^$]*tool codemode success")
+
+    async def test_a_script_ends_with_the_review(self):
+        report = await self.review(seconds=2, scout=["hang"], reviewer=[
+            [("codemode", dict(code="await spawn_agent(profile='scout', task='x')\nwhile True:\n    pass"))], "Done."])
+        self.assertEqual(report["stopped"], "max_runtime_seconds")
 
     async def test_only_a_profile_that_pointed_at_the_code_gets_the_credit(self):
         bug = dict(path="cart.py", line=1, severity="medium", happens="ordinary", explanation="It is.", fix="Undo it.",

@@ -11,7 +11,7 @@ import yaml
 FOLDER = ".agents/profiles"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh"}
-TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent"}
+TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "codemode"}
 FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills"}
 INSTRUCTIONS, DESCRIPTION, MOST = 20_000, 300, 10
 

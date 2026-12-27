@@ -264,7 +264,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("passes on the base branch and fails on this pull request.\n\n```\npython3 -c", comment["body"])
         self.assertEqual(result["summary"], "Simplifies total.")
         self.assertEqual(result["coverage"]["proofs"], 1)
-        self.assertEqual(self.names, ["bash", "read_diff", "report", "finish"])
+        self.assertEqual(self.names, ["bash", "codemode", "read_diff", "report", "finish"])
         self.assertFalse((self.root / "r/head/test.py").exists())
 
     async def test_refusals_explain_themselves_and_can_be_corrected(self):
@@ -374,7 +374,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_diff_only_evidence_must_be_in_the_diff(self):
         async def script(call):
-            self.assertEqual(self.names, ["read_diff", "report", "finish"])
+            self.assertEqual(self.names, ["codemode", "read_diff", "report", "finish"])
             self.assertIn("does not contain", await call("report", **FINDING))
             seen = [dict(path="cart.py", revision="base", line=2, code="if not items:")]
             self.assertEqual(await call("report", **dict(FINDING, evidence=seen)), "accepted")
@@ -385,7 +385,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unavailable_sandbox_falls_back_to_the_diff(self):
         async def script(call):
-            self.assertEqual(self.names, ["read_diff", "report", "finish"])
+            self.assertEqual(self.names, ["codemode", "read_diff", "report", "finish"])
 
         with patch.object(fly, "create_sprite", side_effect=RuntimeError("no sprite")):
             async with fly.Sandbox(SandboxLimits(), "o/r", "a" * 40, "b" * 40) as box:

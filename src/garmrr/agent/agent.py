@@ -23,6 +23,7 @@ from garmrr.agent.prompts import ANSWER, REVIEW, SETTLE
 from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
+from garmrr.agent.tools.codemode import Codemode
 from garmrr.agent.tools.finish import REVIEW as LONGEST
 from garmrr.agent.tools.finish import Finish, room
 from garmrr.agent.tools.read_diff import ReadDiff
@@ -111,7 +112,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None):
     ending = Finish(codebase.cite, pr.get("available_labels") or (), pr.get("open_findings") or (), bool(pr.get("focus")),
                     LONGEST if pr.get("so_far") else room(len(anchors)), reporter)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
-    explore = [*codebase.tools, *([bash.tool()] if bash else [])]
+    explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
              *kit(lead), diff.tool(), reporter.tool(), ending.tool()]
     record = await run(

@@ -147,7 +147,8 @@ class Trace(Addon):
         elif refused:
             annotate(tool, level="WARNING", message="refused")
         self.results += len(json.dumps(result, ensure_ascii=False))
-        if len(result) > RESULT_CHARS and self.results <= SHARED_CHARS:
+        shown_next = payload["tool_call_id"] in self.calls
+        if shown_next and len(result) > RESULT_CHARS and self.results <= SHARED_CHARS:
             result = f"{len(result)} characters, in the input of the next turn"
         annotate(tool, output=result)
         if tool is not None:

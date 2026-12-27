@@ -22,6 +22,7 @@ Either way:
 
 - The first message holds every diff, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
 - `spawn_agent` asks another profile for help. The helper has its own context and the same tools, except `report`, `finish` and `spawn_agent`. It gets half of the time that is left. The reviewer decides whether to ask, up to six times (`subagents`).
+- `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `report` or `finish`.
 - `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
@@ -76,7 +77,7 @@ Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and the HTTPS `LANGFUSE_BASE_UR
 - **Version:** every observation carries the version of the agent and a hash of its files, such as `0.0.1+3fa9c1d2`.
 - **Content:** input and output stay empty unless you set `LANGFUSE_CAPTURE_CONTENT=true`. That sends prompts, code, the model's thinking, tool calls, findings and exception text, with recognizable credentials masked. Without it, session and user are hashes and the repository tag is left out.
 - **Thinking:** a turn's `thinking_tokens` are part of its output tokens, not extra. The text appears only when the provider sends it.
-- **Long tool results:** one over 1,000 characters is sent once, in the input of the next turn, unless that turn could get too large to keep whole.
+- **Long tool results:** one over 1,000 characters is sent once, in the input of the next turn, unless that turn could get too large to keep whole. What a script got from a tool is sent with that call.
 - **Cache:** each model turn, the reviewer's session and the whole review (`garmrr.review`) carry `cache_hit_rate` in their metadata, the share of input tokens that came from the prompt cache. The session and the review also have `input_tokens` and `cached_input_tokens`. Helpers have no session of their own, so their turns count towards the review.
 - **Timing:** observations are sent as they finish, so a stuck review shows its progress. On SIGTERM garmrr cancels running reviews and sends their traces. A process that is killed outright loses the unfinished ones.
 

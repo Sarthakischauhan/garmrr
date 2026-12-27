@@ -93,7 +93,7 @@ The reviewer sees the description of each profile and decides whether it needs h
 | --- | --- |
 | `instructions` | Who the agent is and what it cares about. Required |
 | `description` | When to ask it. Without one, the first line of the instructions |
-| `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff` and `spawn_agent`. `read_diff` is always there |
+| `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff`, `spawn_agent` and `codemode`. `read_diff` is always there |
 | `skills` | Up to ten [skills](#skills) it can open |
 | `effort` | `minimal`, `low`, `medium`, `high` or `xhigh` |
 | `model` | Such as `openai:gpt-5.4`. Used only if whoever runs garmrr lists it under `profile_models` in the [run policy](architecture.md#run-policy) |
