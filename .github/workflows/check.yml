@@ -39,7 +39,7 @@ jobs:
       - run: uv sync --locked --all-extras
       - run: .venv/bin/python -m tests.instant
       - run: .venv/bin/python -m unittest -q
-      - run: node --test "edge/*.test.mjs"
+      - run: node --test "tests/*/*.test.mjs"
       - run: uvx ruff@0.14.9 check
       - run: uv build
       - name: Smoke test the image
@@ -61,7 +61,7 @@ jobs:
           openssl genrsa -out app.pem 2048
           trap 'docker compose logs edge garmrr; docker compose down --volumes' EXIT
           docker compose up --detach --build --wait edge garmrr
-          python deploy/check_compose.py
+          python .github/scripts/check_compose.py
       - uses: actions/upload-artifact@v4
         with:
           name: distributions

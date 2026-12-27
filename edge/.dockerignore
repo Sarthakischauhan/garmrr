@@ -1,5 +1,0 @@
-*
-!*.mjs
-!wrangler.jsonc
-!app
-*.test.mjs

@@ -43,8 +43,8 @@ From the checkout root with Node 22+:
 npx wrangler@4 login
 npx wrangler@4 queues create garmrr-reviews
 npx wrangler@4 queues create garmrr-failed
-npx wrangler@4 deploy --config edge/wrangler.jsonc
-npx wrangler@4 secret put QUEUE_SECRET --config edge/wrangler.jsonc
+npx wrangler@4 deploy --config src/worker/wrangler.jsonc
+npx wrangler@4 secret put QUEUE_SECRET --config src/worker/wrangler.jsonc
 ```
 
 Copy the HTTPS `workers.dev` origin. In [Render](https://dashboard.render.com/), create a Blueprint from `Sarthakischauhan/garmrr` on `main` using `render.yaml` (one Free Docker web service, no disk, auto-deploy off).
@@ -78,14 +78,14 @@ Expect `/readyz` `200`, unsigned `/jobs` `401` and the remaining POSTs `404`.
 Use the Render origin for `BACKEND_URL` without `/jobs`, the GitHub App's existing webhook secret for `WEBHOOK_SECRET`, and ensure `QUEUE_SECRET` matches the value configured on Render:
 
 ```sh
-npx wrangler@4 secret put BACKEND_URL --config edge/wrangler.jsonc
-npx wrangler@4 secret put WEBHOOK_SECRET --config edge/wrangler.jsonc
+npx wrangler@4 secret put BACKEND_URL --config src/worker/wrangler.jsonc
+npx wrangler@4 secret put WEBHOOK_SECRET --config src/worker/wrangler.jsonc
 ```
 
 Verify an unsigned POST to `/webhook` returns `401`. Optionally configure alerts (Slack incoming webhook, or Discord with `/slack` appended):
 
 ```sh
-npx wrangler@4 secret put ALERT_URL --config edge/wrangler.jsonc
+npx wrangler@4 secret put ALERT_URL --config src/worker/wrangler.jsonc
 ```
 
 ## 4. Cut over and verify
@@ -104,7 +104,7 @@ npx wrangler@4 secret put ALERT_URL --config edge/wrangler.jsonc
 
 ## Alerts
 
-The Worker pings `/readyz` every 5 minutes from 20:00 to 08:00 UTC (noon–midnight Pacific in winter; edit `triggers.crons` in `edge/wrangler.jsonc`), using ~380 of Render's 750 free hours/month. Two consecutive misses send one alert; the next success sends recovery.
+The Worker pings `/readyz` every 5 minutes from 20:00 to 08:00 UTC (noon–midnight Pacific in winter; edit `triggers.crons` in `src/worker/wrangler.jsonc`), using ~380 of Render's 750 free hours/month. Two consecutive misses send one alert; the next success sends recovery.
 
 Any event landing in `garmrr-failed` alerts at any hour and is removed from that queue (retried every 15 minutes if alert delivery fails). Comment `/garmrr` on the PR to re-run it.
 

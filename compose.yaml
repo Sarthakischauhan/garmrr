@@ -2,7 +2,9 @@
 #   GitHub -> tunnel -> edge (Worker, Queue, Durable Object) <-> garmrr -> Fly Sprites
 services:
   edge:
-    build: edge
+    build:
+      context: src
+      dockerfile: worker/Dockerfile
     init: true
     restart: unless-stopped
     ports:

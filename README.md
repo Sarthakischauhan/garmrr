@@ -4,7 +4,7 @@
 
 <p align="center">A self-hosted GitHub App that reviews pull requests and backs up every bug it reports.</p>
 
-<p align="center"><a href="docs/setup.md">Setup</a> · <a href="docs/usage.md">Usage</a> · <a href="docs/queue.md">Review queue</a> · <a href="docs/architecture.md">How it works</a> · <a href="docs/render.md">Free hosting</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a></p>
+<p align="center"><a href="docs/setup.md">Setup</a> · <a href="docs/usage.md">Usage</a> · <a href="docs/queue.md">Review queue</a> · <a href="docs/architecture.md">How it works</a> · <a href="docs/render.md">Free hosting</a> · <a href="docs/CONTRIBUTING.md">Contributing</a> · <a href="docs/SECURITY.md">Security</a></p>
 
 - **Evidence for every bug.** A finding must sit on a changed line and quote code that is really there. With a sandbox, garmrr also runs a test on the old and the new code to reproduce the bug.
 - **It reads beyond the diff:** callers, tests, history and the version before the change.
@@ -20,7 +20,7 @@ cp .env.example .env   # fill in the keys, and save the app's key as app.pem
 docker compose up -d --build
 ```
 
-[Setup](docs/setup.md) has every step. Nothing is posted until you set `PUBLISH=true`, but the code under review already goes to your model provider. [Security](SECURITY.md) lists what goes where.
+[Setup](docs/setup.md) has every step. Nothing is posted until you set `PUBLISH=true`, but the code under review already goes to your model provider. [Security](docs/SECURITY.md) lists what goes where.
 
 ## Talk to it
 
@@ -51,6 +51,18 @@ flowchart TD
 ```
 
 The agent runs on [Symphony](https://github.com/Sarthakischauhan/symphony). `docker compose up` runs the same pieces on one machine. [How garmrr works](docs/architecture.md) has the details, and [evals](evals/README.md) shows how its reviews are measured.
+
+## Where things are
+
+| | |
+| --- | --- |
+| [`src/garmrr/`](src/garmrr/README.md) | The Python package: the agent, its sandbox, the server that posts for it and the `garmrr` command |
+| [`src/worker/`](src/worker/README.md) | The Cloudflare Worker: takes GitHub's webhooks, queues them for garmrr and answers the review queue |
+| [`src/web/`](src/web/README.md) | The review queue in the browser. The Worker serves it |
+| [`evals/`](evals/README.md) | How good the reviews are. Never part of the package |
+| `tests/` | One folder for each part: `agent`, `sandbox`, `server`, `cli`, `evals`, `worker` and `web` |
+| [`docs/`](docs/) | The guides |
+| [`site/`](site/README.md), `assets/` | The landing page, and the logo and chips that posted comments load |
 
 ## License
 

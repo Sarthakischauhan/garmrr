@@ -27,6 +27,7 @@ garmrr = "garmrr.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["garmrr*"]
 
 [tool.setuptools.package-data]
 garmrr = ["agent/runs.yaml", "agent/prompts/*.md", "agent/profiles/*.yaml", "agent/skills/*/SKILL.md"]

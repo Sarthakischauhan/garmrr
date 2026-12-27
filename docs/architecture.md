@@ -1,6 +1,6 @@
 # How garmrr works
 
-What happens to an event, what the agent can reach and where data goes. The [package layout](../CONTRIBUTING.md#layout) is in the contributor guide.
+What happens to an event, what the agent can reach and where data goes. The [package layout](CONTRIBUTING.md#layout) is in the contributor guide.
 
 ## From event to review
 
@@ -90,4 +90,4 @@ The server log also gets one line per turn and tool call, without content.
 
 ## Verification
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md#check-your-work) for the commands. CI also builds both Docker images and sends a signed event through the running Compose setup.
+See [CONTRIBUTING.md](CONTRIBUTING.md#check-your-work) for the commands. CI also builds both Docker images and sends a signed event through the running Compose setup.

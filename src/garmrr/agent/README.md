@@ -12,6 +12,7 @@ The agent: what it is told, what it can do, and the file that puts those togethe
 | `addons/` | What garmrr adds to a Symphony session: `trace` for Langfuse and the log, `refusals` to stop a stuck agent, `watchdog` for model calls that never end, `journal` for private checkpoints, `subagents` to tell Symphony's subagents about profiles, time and cost |
 | `session.py` | Chooses the files, opens the code and runs one review |
 | `codebase.py` | Opens the code that the agent may read and run: a [sandbox](../sandbox/README.md) it was given, a local copy or only the diff |
+| `snapshot.py` | Reads and searches the two downloaded commits, and never leaves them |
 | `models/` | Data and rules with no I/O |
 | `settings.py`, `runs.yaml` | The model and the limits |
 | `tracing.py` | Langfuse |

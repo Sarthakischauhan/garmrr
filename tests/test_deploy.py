@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -50,6 +51,16 @@ class Deploy(unittest.TestCase):
         env = dict(COORDINATOR_URL="http://edge:8787", QUEUE_SECRET="q" * 32, INSTALLATION_ID="1")
         with patch.dict(os.environ, env, clear=True), TestClient(create_app()) as client:
             self.assertEqual(client.get("/readyz").json(), {"ok": True})
+
+    def test_both_deployments_build_from_folders_that_exist(self):
+        service, = yaml.safe_load((ROOT / "render.yaml").read_text())["services"]
+        self.assertEqual((ROOT / service["dockerfilePath"]).resolve(), (ROOT / service.get("dockerContext", ".") / "Dockerfile").resolve())
+        services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]
+        edge, garmrr = services["edge"]["build"], services["garmrr"]["build"]
+        for path in (service["dockerfilePath"], f"{edge['context']}/{edge['dockerfile']}", garmrr + "/Dockerfile"):
+            self.assertTrue((ROOT / path).is_file(), path)
+        policy = next(v for v in services["garmrr"]["volumes"] if "runs.yaml" in v)
+        self.assertTrue((ROOT / re.search(r":-(.+?)}", policy)[1]).is_file(), policy)
 
     def test_compose_gives_each_service_only_its_own_secrets(self):
         services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]

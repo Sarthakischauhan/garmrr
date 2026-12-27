@@ -115,7 +115,18 @@ class Boundaries(unittest.TestCase):
 
     def test_the_package_is_an_agent_a_sandbox_a_server_and_a_command(self):
         held = {p.name for p in (SRC / "garmrr").iterdir() if p.name != "__pycache__"}
-        self.assertEqual(held, {"__init__.py", "agent", "sandbox", "server", "cli"})
+        self.assertEqual(held, {"__init__.py", "README.md", "agent", "sandbox", "server", "cli"})
+
+    def test_the_root_stays_small_and_leads_to_the_code(self):
+        tracked = subprocess.run(["git", "ls-files"], cwd=SRC.parent, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual({p for p in (name.split("/")[0] for name in tracked) if not p.startswith(".")}, {
+            "README.md", "AGENTS.md", "LICENSE", "Dockerfile", "compose.yaml", "render.yaml", "pyproject.toml", "uv.lock",
+            "assets", "docs", "evals", "site", "src", "tests"})
+        parts = {name.split("/")[1] for name in tracked if name.startswith("src/")} - {"README.md"}
+        self.assertEqual(parts, {"garmrr", "worker", "web"})
+        for part in parts:
+            self.assertTrue((SRC / part / "README.md").is_file(), part)
+            self.assertIn(f"`{part}/`", (SRC / "README.md").read_text())
 
     def test_every_module_has_a_layer(self):
         self.assertEqual({area(name) for name in self.modules} - {"", "server"}, set(LAYERS))
@@ -153,7 +164,7 @@ class Boundaries(unittest.TestCase):
     def test_the_agent_holds_what_a_review_needs(self):
         held = {p.name for p in (SRC / "garmrr" / "agent").iterdir() if p.name not in ("__pycache__", "README.md", "__init__.py")}
         self.assertEqual(held, {"agent.py", "prompts", "profiles", "skills", "tools", "addons",
-                                "session.py", "codebase.py", "models", "settings.py", "runs.yaml", "tracing.py", "version.py"})
+                                "session.py", "codebase.py", "snapshot.py", "models", "settings.py", "runs.yaml", "tracing.py", "version.py"})
 
     def test_every_layer_has_a_readme_that_names_its_files(self):
         for layer in {"server", *LAYERS} - {"server.app", "server.settings"}:
@@ -162,6 +173,11 @@ class Boundaries(unittest.TestCase):
             for path in folder.iterdir():
                 if path.name not in ("__init__.py", "__pycache__", "README.md"):
                     self.assertIn(f"`{path.name}{'/' * path.is_dir()}`", text, folder)
+
+    def test_tests_sit_with_the_layer_they_cover(self):
+        folders = {p.parent for p in SRC.parent.glob("tests/*/test_*.py")}
+        self.assertEqual({p.name for p in folders}, {"agent", "sandbox", "server", "cli", "evals"})
+        self.assertEqual([p.name for p in folders if not (p / "__init__.py").is_file()], [])
 
     def test_services_do_real_work(self):
         for name, imports in self.modules.items():

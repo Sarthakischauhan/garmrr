@@ -1,4 +1,4 @@
-"""Instant E2E, regression, boundary, and edge check runner: python -m tests.instant."""
+"""Instant E2E, regression, boundary, Worker and web check runner: python -m tests.instant."""
 
 import subprocess
 import sys
@@ -15,9 +15,9 @@ def run_unittest_module(name):
     return result.wasSuccessful(), result.testsRun, elapsed
 
 
-def run_edge():
+def run_node():
     started = time.perf_counter()
-    proc = subprocess.run(["node", "--test", "edge/*.test.mjs"], capture_output=True, text=True)
+    proc = subprocess.run(["node", "--test", "tests/*/*.test.mjs"], capture_output=True, text=True)
     elapsed = time.perf_counter() - started
     passed = 0
     for line in proc.stdout.splitlines():
@@ -34,7 +34,7 @@ def main():
     stages = [
         ("e2e-regression", lambda: run_unittest_module("tests.test_e2e_regression")),
         ("boundaries", lambda: run_unittest_module("tests.test_boundaries")),
-        ("edge-worker", run_edge),
+        ("worker-and-web", run_node),
     ]
     all_ok = True
     total_tests = 0

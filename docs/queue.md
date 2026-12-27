@@ -7,7 +7,7 @@ It lives on the Cloudflare Worker, at the Worker's own address. `/owner/name/pul
 Try it with sample data, no settings and no GitHub:
 
 ```sh
-node edge/preview/server.mjs
+node src/web/preview.mjs
 ```
 
 ## Where a pull request goes
@@ -23,7 +23,7 @@ A pull request is in one section, with the person who has to move next. The firs
 | Waiting for author | | Changes requested, or your comments wait for an answer |
 | Drafts, Recently merged | Drafts, and merges of the last seven days | The same |
 
-`edge/sections.mjs` holds the rules.
+`src/worker/api/sections.mjs` holds the rules.
 
 ## What garmrr is doing
 
@@ -57,10 +57,10 @@ The diff stays at the commit you opened. When a push arrives, the page says so a
 3. Give the Worker its settings and deploy it. `SESSION_SECRET` is a new random string from `openssl rand -hex 32`. Changing it signs everyone out.
 
 ```sh
-npx wrangler@4 secret put GITHUB_CLIENT_ID --config edge/wrangler.jsonc
-npx wrangler@4 secret put GITHUB_CLIENT_SECRET --config edge/wrangler.jsonc
-npx wrangler@4 secret put SESSION_SECRET --config edge/wrangler.jsonc
-npx wrangler@4 deploy --config edge/wrangler.jsonc
+npx wrangler@4 secret put GITHUB_CLIENT_ID --config src/worker/wrangler.jsonc
+npx wrangler@4 secret put GITHUB_CLIENT_SECRET --config src/worker/wrangler.jsonc
+npx wrangler@4 secret put SESSION_SECRET --config src/worker/wrangler.jsonc
+npx wrangler@4 deploy --config src/worker/wrangler.jsonc
 ```
 
 4. Deploy garmrr itself too. It now tells the Worker which commit it reviews, and until then the queue shows no running reviews.
