@@ -23,6 +23,19 @@ class LeaseTests(unittest.IsolatedAsyncioTestCase):
         finally:
             active.reset(token)
 
+    async def test_a_job_for_an_older_commit_ends_before_the_review(self):
+        for leased, started in (("old", 0), ("new", 1), (None, 1)):
+            lease = Lease((1, "o/r", 2, "review"), "d", leased)
+            token = active.set(lease)
+            try:
+                with patch.dict(os.environ, PUBLISH="false"), patch.object(pull_request, "installation_client"), \
+                        patch.object(pull_request.PullRequest, "fetch", return_value=dict(head=dict(sha="new"))), \
+                        patch.object(pull_request, "process", AsyncMock()) as process:
+                    await pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 2, "review"))
+            finally:
+                active.reset(token)
+            self.assertEqual((process.await_count, lease.fields["sha"]), (started, leased or "new"))
+
     async def test_the_review_queue_learns_which_commit_is_reviewed(self):
         sent = []
 

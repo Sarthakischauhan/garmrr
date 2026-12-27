@@ -27,13 +27,13 @@ async def handle(db, job, transport=None):
         pull = PullRequest(api, repo, number)
         pr = pull.fetch()
         lease = coordinator.active.get()
-        if lease:
-            lease.fields["sha"] = pr["head"]["sha"]
         if lease and lease.sha:
             if lease.sha != pr["head"]["sha"]:
                 return
             if kind == "review":
                 lease.current = partial(pull.is_current, lease.sha)
+        if lease:
+            lease.fields["sha"] = pr["head"]["sha"]
         if kind == "review":
             await process(pull, store, pr, publish, token=partial(clone_token, installation, repo, transport))
             return
