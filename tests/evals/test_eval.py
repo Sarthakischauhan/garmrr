@@ -19,7 +19,7 @@ from garmrr.agent import prompts
 from garmrr.agent.models.diff import changes
 from tests.fixtures import played
 
-CASES = Path(__file__).resolve().parent.parent / "evals" / "cases"
+CASES = Path(__file__).resolve().parents[2] / "evals" / "cases"
 
 
 def added(patch_text):

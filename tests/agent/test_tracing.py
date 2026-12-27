@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from core_ai import ModelRegistry
 from core_ai.types import StreamEvent
@@ -208,3 +208,40 @@ class Tracing(unittest.IsolatedAsyncioTestCase):
             tracing.shutdown()
         self.assertEqual(len(exporter.get_finished_spans()), 1)
         tracing.shutdown()
+
+
+class Exporting(unittest.TestCase):
+    def test_langfuse_v4_exporter_headers(self):
+        with patch.dict(os.environ, {"LANGFUSE_PUBLIC_KEY": "public", "LANGFUSE_SECRET_KEY": "secret",
+                                     "LANGFUSE_PROJECT_ID": "project", "LANGFUSE_BASE_URL": "https://example.com"}, clear=True), \
+                patch("opentelemetry.exporter.otlp.proto.http.trace_exporter.OTLPSpanExporter") as exporter:
+            tracing.provider.cache_clear()
+            tracing.tracer()
+            self.assertEqual(exporter.call_args.kwargs["headers"], {
+                "Authorization": "Bearer secret", "langfuse-project-id": "project",
+                "x-langfuse-ingestion-version": "4"})
+            tracing.provider.cache_clear()
+
+    @patch("garmrr.agent.tracing.tracer")
+    def test_no_exception_content(self, tracer):
+        provider = TracerProvider(sampler=ALWAYS_ON)
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        tracer.return_value = provider.get_tracer("test")
+        with self.assertRaises(ValueError), span("garmrr.review"):
+            raise ValueError("private text")
+        (record,) = exporter.get_finished_spans()
+        self.assertNotIn("private text", record.to_json())
+        self.assertEqual((record.status.status_code.name, record.status.description), ("ERROR", "ValueError"))
+        self.assertEqual(record.events[0].attributes["exception.type"], "ValueError")
+        provider.shutdown()
+
+    def test_review_is_traced_and_passes_the_sandbox(self):
+        sandbox, pr = object(), {"title": "t", "review_id": "r1"}
+        with patch("garmrr.agent.review", return_value={"summary": "S"}) as run, \
+                patch("garmrr.agent.session.open_codebase", MagicMock()) as opened, \
+                patch("garmrr.agent.session.span") as span:
+            asyncio.run(review_files(pr, [], sandbox, None))
+        opened.assert_called_once_with(pr, [], sandbox)
+        self.assertEqual(run.call_args.args[1:], (pr, [], opened.return_value.__aenter__.return_value, None, None))
+        self.assertEqual((span.call_args.args, span.call_args.kwargs), (("garmrr.review",), {"review_id": "r1"}))

@@ -33,7 +33,7 @@ class PresentationTests(unittest.TestCase):
             const {comments, overviews} = JSON.parse(process.argv[1]), by = body => ({author: {login: "garmrr"}, body});
             console.log(JSON.stringify([comments.map(b => finding(by(b), "garmrr")), overviews.map(b => overview([by(b)], "garmrr"))]))"""
         done = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(dict(comments=comments, overviews=overviews))],
-                              cwd=Path(__file__).parents[1], capture_output=True, text=True, check=True)
+                              cwd=Path(__file__).parents[2], capture_output=True, text=True, check=True)
         findings, seen = json.loads(done.stdout)
         for finding, model in zip(findings, ("gpt-5.4-mini via vercel", "gpt-5.4-mini")):
             self.assertEqual(finding, dict(title="Fails when `a|b` is empty", severity="high", reproduced=True, tested=True,
@@ -42,7 +42,7 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual({(o["sha"], o["about"]) for o in seen}, {("abc123", "Adds a cache.")})
 
     def test_every_chip_has_its_image(self):
-        folder = Path(__file__).parents[1] / "assets/chips"
+        folder = Path(__file__).parents[2] / "assets/chips"
         self.assertEqual({p.stem for p in folder.iterdir()}, set(presentation.LABELS))
 
     def test_findings_from_before_the_chips_still_count(self):

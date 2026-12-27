@@ -7,9 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
+from evals.replay import write_tree
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.files import RepoTools
-from garmrr.sandbox.docker import archive, docker_shell
+from garmrr.sandbox.docker import Sandbox, archive, docker_shell
 
 
 def snapshot():
@@ -60,6 +61,24 @@ class DockerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(bundle.getnames(), ["base/a.py", "head/a.py", "history.json"])
             with patch("garmrr.sandbox.docker.UPLOAD", 111), self.assertRaisesRegex(ValueError, "budget exceeded"):
                 archive(repo)
+
+    @patch("garmrr.sandbox.docker.docker", new_callable=AsyncMock)
+    async def test_container_starts_on_first_command_without_excluded_files(self, docker):
+        with TemporaryDirectory() as directory:
+            head = write_tree(Path(directory) / "head", {"a": "ok", "secret": "excluded"})
+            base = write_tree(Path(directory) / "base", {"a": "old"})
+            async with Sandbox(SandboxLimits(commands=1), RepoTools(head, base, exclude=["secret"])) as sandbox:
+                await sandbox.open()
+                self.assertEqual(await sandbox.text("a", "base"), ["old"])
+                docker.assert_not_called()
+                await sandbox.bash("cat a")
+                with self.assertRaisesRegex(RuntimeError, "budget"):
+                    await sandbox.bash("cat a")
+        start, upload, _, cleanup = docker.await_args_list
+        self.assertIn("--network=none", start.args)
+        self.assertEqual(cleanup.args[:2], ("rm", "-f"))
+        with tarfile.open(fileobj=io.BytesIO(upload.kwargs["data"])) as bundle:
+            self.assertEqual(bundle.getnames(), ["base/a", "head/a"])
 
     async def test_cancel(self):
         with patch("garmrr.sandbox.docker.docker", new_callable=AsyncMock) as cli:

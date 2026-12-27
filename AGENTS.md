@@ -41,6 +41,7 @@ uvx ruff@0.14.9 check
 
 - Name a file after what it holds or does (`verdict.py`), not after a role (`responder.py`, `helpers.py`, `manager.py`).
 - A tool or addon file has the name of its tool or addon. Python files use snake_case. Guides go in `docs/`.
+- A test goes in the folder of the layer it covers, such as `tests/agent/`. Only tests of the whole repository are directly in `tests/`.
 
 ## Code
 

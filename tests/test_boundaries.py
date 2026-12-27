@@ -163,6 +163,11 @@ class Boundaries(unittest.TestCase):
                 if path.name not in ("__init__.py", "__pycache__", "README.md"):
                     self.assertIn(f"`{path.name}{'/' * path.is_dir()}`", text, folder)
 
+    def test_tests_sit_with_the_layer_they_cover(self):
+        folders = {p.parent for p in SRC.parent.glob("tests/*/test_*.py")}
+        self.assertEqual({p.name for p in folders}, {"agent", "sandbox", "server", "cli", "evals"})
+        self.assertEqual([p.name for p in folders if not (p / "__init__.py").is_file()], [])
+
     def test_services_do_real_work(self):
         for name, imports in self.modules.items():
             if name.startswith("garmrr.server.services."):

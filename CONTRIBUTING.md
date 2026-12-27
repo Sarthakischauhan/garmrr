@@ -28,6 +28,7 @@ That reviews the pull request in one process, with no server or queue, and print
 
 | Part | Command |
 | --- | --- |
+| One layer | `.venv/bin/python -m unittest discover -t . tests/agent` |
 | Settings | `garmrr doctor` |
 | Review and harness | `garmrr review <PR link>` |
 | A local diff, patches only | `garmrr review --local --base origin/main` |
@@ -49,7 +50,8 @@ That reviews the pull request in one process, with no server or queue, and print
 | [`src/garmrr/cli/`](src/garmrr/cli/README.md) | The `garmrr` command |
 | [`edge/`](edge/README.md) | The Cloudflare Worker: webhooks, the Queue, leases, and the [review queue](docs/queue.md) with its app |
 | `evals/` | Labeled cases, recorded sessions and the offline runner. Not shipped in the package |
-| `tests/`, `deploy/`, `site/` | Tests, deployment helpers and the website |
+| `tests/` | One folder for each of `agent`, `sandbox`, `server`, `cli` and `evals`. Tests of the whole repository are at the top. The Worker's are in `edge/tests/` |
+| `deploy/`, `site/` | Deployment helpers and the website |
 
 [AGENTS.md](AGENTS.md) has the rules for where code goes and how files are named. `tests/test_boundaries.py` enforces them.
 
