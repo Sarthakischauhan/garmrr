@@ -22,7 +22,7 @@ code,kbd{font-family:var(--mono);font-size:.9em}
 
 .button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border-radius:8px;background:var(--raised);font-weight:500;white-space:nowrap}
 .button:hover:not(:disabled){background:var(--line)}
-.button.main{background:var(--ink);color:var(--bg)}.button.main:hover:not(:disabled){opacity:.86}
+.button.main{background:var(--ink);color:var(--bg)}.button.main:hover:not(:disabled){background:var(--ink);opacity:.86}
 .button.quiet{background:none;color:var(--mute)}.button.quiet:hover{color:var(--ink)}
 .button:disabled{opacity:.42}.button small{color:inherit;opacity:.7}
 .link{text-decoration:underline}

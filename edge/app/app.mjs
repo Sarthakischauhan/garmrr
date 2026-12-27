@@ -122,6 +122,7 @@ function App() {
     if (repo) go(next + (tab ?? ""));
     else {
       pick(next);
+      document.activeElement?.blur();
       document.querySelector(`[data-pull="${CSS.escape(next)}"]`)?.scrollIntoView({block: "nearest"});
     }
   };
