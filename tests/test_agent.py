@@ -9,18 +9,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 from evals.replay import write_tree
-from garmrr.agent.codebase import NO_CONTEXT
+from garmrr.agent.codebase import NO_CONTEXT, local
 from garmrr.agent.models.diff import changes, edits, patch_lines, shown_fix
 from garmrr.agent.models.proof import Fix, Proof, verdict
 from garmrr.agent.prompts import REVIEW, SETTLE
-from garmrr.agent.sandbox.shell import bounded
 from garmrr.agent.session import review_files
+from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.bash import Bash
 from garmrr.agent.tools.finish import Finish, room
 from garmrr.agent.tools.read_diff import ReadDiff
 from garmrr.agent.tools.report import Prover
+from garmrr.sandbox import docker, fly
+from garmrr.sandbox.shell import bounded
 from garmrr.server.models import presentation
-from garmrr.server.services import sandbox
 from tests.fixtures import played
 
 BASE = {"cart.py": "def total(items):\n    if not items:\n        return 0\n    return sum(items) / len(items)\n",
@@ -50,6 +51,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         done = await asyncio.to_thread(subprocess.run, bounded(command, 10), cwd=self.root / "r/head", capture_output=True)
         return done.stdout.decode()
 
+    def machine(self, payload):
+        machine = docker.Sandbox(SandboxLimits(), local(payload))
+        machine.bash = self.shell
+        return machine
+
     async def run_agent(self, script, shell=True, snapshot=True, pr=None, sandbox=None, found=None):
         async def live(model, system, data, tools, limits, **runtime):
             self.data, self.limits = data, limits
@@ -62,16 +68,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             await script(call)
             return {"output_text": "Simplifies total.", "tool_calls": [], "usage": {}}
 
-        from contextlib import asynccontextmanager
-
-        @asynccontextmanager
-        async def opened(repository):
-            yield self.shell if shell else None
-
         payload = dict(title="Simplify", **(pr or {}))
         if snapshot:
             payload["snapshot"] = {"head": "r/head", "base": "r/base"}
-        with played(live), patch("garmrr.agent.codebase.lazy_shell", opened):
+        if snapshot and shell and not sandbox:
+            sandbox = self.machine(payload)
+        with played(live):
             return await review_files(payload, FILES, sandbox, model="m:x", found=found)
 
     async def test_each_accepted_finding_is_passed_on_at_once(self):
@@ -324,16 +326,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         registry = ModelRegistry()
         registry.register("fake", Provider())
-        from contextlib import asynccontextmanager
-
-        @asynccontextmanager
-        async def opened(repository):
-            yield self.shell
-
         payload = dict(title="Simplify", snapshot={"head": "r/head", "base": "r/base"})
         with patch("core_ai.build_default_registry", return_value=registry), \
-                patch("garmrr.agent.codebase.lazy_shell", opened), patch.dict(os.environ, SESSION_DIR=str(self.root / "s")):
-            result = await review_files(payload, FILES, model="fake:x")
+                patch.dict(os.environ, SESSION_DIR=str(self.root / "s")):
+            result = await review_files(payload, FILES, self.machine(payload), model="fake:x")
         self.assertEqual(len(seen), 4)
         self.assertIn("simpler", seen[1])
         self.assertIn("refused: cart.py:9 is not a changed line", seen[2])
@@ -342,9 +338,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((result["summary"], result["coverage"]["tool_calls"]), ("Simplifies total.", 3))
         seen.clear()
         hang = 3
-        with patch("core_ai.build_default_registry", return_value=registry), \
-                patch("garmrr.agent.codebase.lazy_shell", opened):
-            result = await review_files(payload, FILES, seconds=4, model="fake:x")
+        with patch("core_ai.build_default_registry", return_value=registry):
+            result = await review_files(payload, FILES, self.machine(payload), seconds=4, model="fake:x")
         self.assertEqual([c["line"] for c in result["comments"]], [2])
         self.assertEqual((result["stopped"], result["summary"]),
                          ("max_runtime_seconds", "Stopped at max_runtime_seconds before finishing."))
@@ -392,8 +387,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         async def script(call):
             self.assertEqual(self.names, ["read_diff", "report", "finish"])
 
-        with patch.object(sandbox, "create_sprite", side_effect=RuntimeError("no sprite")):
-            async with sandbox.Sandbox("o/r", "a" * 40, "b" * 40) as box:
+        with patch.object(fly, "create_sprite", side_effect=RuntimeError("no sprite")):
+            async with fly.Sandbox(SandboxLimits(), "o/r", "a" * 40, "b" * 40) as box:
                 result = await self.run_agent(script, snapshot=False, sandbox=box)
         self.assertEqual(result["coverage"]["warning"], NO_CONTEXT)
 

@@ -12,7 +12,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 ALONE = """
 import asyncio, os, subprocess, sys
-for name in ("garmrr.server", "fastapi", "uvicorn", "jwt"):
+for name in ("garmrr.server", "garmrr.sandbox", "fastapi", "uvicorn", "jwt"):
     sys.modules[name] = None
 from garmrr.cli import parse
 from garmrr.agent import VERSION
@@ -42,16 +42,17 @@ assert report["harness"]["agent"].startswith(VERSION + "+"), report
 
 AGENT = {"agent", "agent.models"}
 LAYERS = {
+    "sandbox": {"sandbox"},
     "agent.models": {"agent.models"},
     "agent": AGENT,
     "server.models": {"server.models", "agent.models"},
     "server.repositories": {"server.repositories"},
     "server.adapters": {"server.adapters", "server.models", "agent.models"},
     "server.settings": {"agent"},
-    "server.services": {"server.services", "server.adapters", "server.repositories", "server.models", "server.settings", *AGENT},
+    "server.services": {"sandbox", "server.services", "server.adapters", "server.repositories", "server.models", "server.settings", *AGENT},
     "server.api": {"server.api", "server.services", "server.adapters", "server.models", "server.settings"},
-    "server.app": {"server.api", "server.services", "server.adapters", "server.settings", "agent"},
-    "cli": {"cli", "server.services", "server.adapters", "server.repositories", "server.models", "server.settings", *AGENT},
+    "server.app": {"sandbox", "server.api", "server.services", "server.adapters", "server.settings", "agent"},
+    "cli": {"cli", "sandbox", "server.services", "server.adapters", "server.repositories", "server.models", "server.settings", *AGENT},
 }
 
 
@@ -112,9 +113,9 @@ class Boundaries(unittest.TestCase):
         imported = {targets(t, a) for t, a, _ in self.modules["garmrr.server.services.pull_request"]}
         self.assertLessEqual({"garmrr.server.services.review", "garmrr.server.services.threads"}, imported)
 
-    def test_the_package_is_an_agent_a_server_and_a_command(self):
+    def test_the_package_is_an_agent_a_sandbox_a_server_and_a_command(self):
         held = {p.name for p in (SRC / "garmrr").iterdir() if p.name != "__pycache__"}
-        self.assertEqual(held, {"__init__.py", "agent", "server", "cli"})
+        self.assertEqual(held, {"__init__.py", "agent", "sandbox", "server", "cli"})
 
     def test_every_module_has_a_layer(self):
         self.assertEqual({area(name) for name in self.modules} - {"", "server"}, set(LAYERS))
@@ -152,7 +153,7 @@ class Boundaries(unittest.TestCase):
     def test_the_agent_holds_what_a_review_needs(self):
         held = {p.name for p in (SRC / "garmrr" / "agent").iterdir() if p.name not in ("__pycache__", "README.md", "__init__.py")}
         self.assertEqual(held, {"agent.py", "prompts", "profiles", "skills", "tools", "addons",
-                                "session.py", "codebase.py", "sandbox", "models", "settings.py", "runs.yaml", "tracing.py", "version.py"})
+                                "session.py", "codebase.py", "models", "settings.py", "runs.yaml", "tracing.py", "version.py"})
 
     def test_every_layer_has_a_readme_that_names_its_files(self):
         for layer in {"server", *LAYERS} - {"server.app", "server.settings"}:
@@ -180,17 +181,17 @@ class Boundaries(unittest.TestCase):
             if path.parent.name != "repositories":
                 self.assertNotRegex(path.read_text(), r"db\.execute|sqlite3", path)
 
-    def test_only_the_sandbox_service_drives_sprites(self):
+    def test_only_one_file_drives_sprites(self):
         users = {name for name, imports in self.modules.items() for t, a, _ in imports
-                 if targets(t, a) == "garmrr.server.adapters.sandbox.sprites"}
-        self.assertEqual(users, {"garmrr.server.services.sandbox"})
+                 if targets(t, a) == "garmrr.sandbox.sprites"}
+        self.assertEqual(users, {"garmrr.sandbox.fly"})
 
     def test_eval_code_stays_out_of_the_package(self):
         for path in (SRC / "garmrr").rglob("*.py"):
             self.assertNotRegex(path.read_text().lower(), r"cassette|import evals|from evals", path)
 
     def test_the_guest_program_stands_alone(self):
-        self.assertEqual(self.modules["garmrr.server.adapters.sandbox.guest"], [])
+        self.assertEqual(self.modules["garmrr.sandbox.guest"], [])
 
     def test_no_private_names_across_packages(self):
         bad = []

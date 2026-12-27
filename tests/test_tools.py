@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 
 from evals.replay import write_tree
+from garmrr.agent.settings import policy
 from garmrr.agent.tools.files import RepoTools, resolve
 from garmrr.server.adapters.github import snapshot
 from garmrr.server.adapters.github.pull_request import PullRequest
@@ -236,7 +237,7 @@ class SnapshotTests(unittest.TestCase):
 
 
 class WorkerTests(unittest.TestCase):
-    def run_worker(self, flag):
+    def run_worker(self, flag, backend="snapshot", root="/snapshots"):
         files = [{"filename": "a.py", "patch": "@@ -1 +1 @@\n-x\n+y"}]
         config = {"exclude": ["gen/*"]}
         pr = {"base": {"sha": "base"}, "title": "t", "draft": False, "author_association": "OWNER", "state": "open", "head": {"sha": "abc"}}
@@ -263,11 +264,12 @@ class WorkerTests(unittest.TestCase):
         snap = {"base": "o__r/base", "head": "o__r/abc", "history": "o__r/abc.history.json"}
         with (
             httpx.Client(base_url="https://e.org", transport=httpx.MockTransport(handle)) as api,
-            patch.dict(os.environ, BOT_LOGIN="app[bot]", REPO_TOOLS=flag),
+            patch.dict(os.environ, BOT_LOGIN="app[bot]", REPO_TOOLS=flag, EXECUTION_BACKEND=backend, SNAPSHOT_ROOT=root),
             patch("garmrr.server.services.review.prepare", return_value=snap) as prepare,
             patch("garmrr.server.services.session.review_files", return_value={"summary": "S", "comments": []}) as review,
         ):
             asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), pr, True))
+        self.sandbox = review.call_args.args[2]
         return prepare, review.call_args.args[0]
 
     def test_flag(self):
@@ -279,6 +281,17 @@ class WorkerTests(unittest.TestCase):
         prepare.assert_not_called()
         self.assertNotIn("snapshot", sent)
         self.assertEqual(sent["exclude"], ["gen/*"])
+
+    def test_the_server_hands_over_a_container(self):
+        self.run_worker("true")
+        self.assertIsNone(self.sandbox)
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("base", "abc"):
+                (Path(root) / "o__r" / name).mkdir(parents=True)
+                (Path(root) / "o__r" / name / "a.py").write_text(name)
+            self.run_worker("true", "docker", root)
+            self.assertEqual(asyncio.run(self.sandbox.text("a.py", "head")), ["abc"])
+        self.assertEqual(self.sandbox.limits, policy().sandbox)
 
     def test_review_is_traced_and_passes_the_sandbox(self):
         sandbox, pr = object(), {"title": "t", "review_id": "r1"}

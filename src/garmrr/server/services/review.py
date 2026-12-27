@@ -7,10 +7,13 @@ from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from typing import Any
 
+from garmrr.agent.codebase import local
 from garmrr.agent.models.comment import rank
 from garmrr.agent.models.diff import UNOPENED, shown_fix
 from garmrr.agent.session import file_rules, select
+from garmrr.agent.settings import policy
 from garmrr.agent.tools.finish import MOST_LABELS
+from garmrr.sandbox import docker, fly
 from garmrr.server.adapters import coordinator
 from garmrr.server.adapters.github.auth import GitHubError
 from garmrr.server.adapters.github.content import guidance
@@ -23,7 +26,6 @@ from garmrr.server.repositories.reviews import Reviews
 from garmrr.server.services import profiles, session
 from garmrr.server.services.feedback import learn, still_open
 from garmrr.server.services.live import Live, key, unseen
-from garmrr.server.services.sandbox import Sandbox
 from garmrr.server.settings import Settings
 
 
@@ -181,11 +183,13 @@ def open_source(target, pr, files):
     settings = Settings.load()
     if not settings.repo_tools or not files:
         return nullcontext(), False
-    pull, names = target.pull, [f["filename"] for f in files]
+    pull, names, limits = target.pull, [f["filename"] for f in files], policy().sandbox
     if settings.backend == "sprites":
-        return Sandbox(pull.repo, target.base, target.sha, pr["exclude"], names, target.token, pull.text), True
+        return fly.Sandbox(limits, pull.repo, target.base, target.sha, pr["exclude"], names, target.token, pull.text), True
     if snapshot := prepare(pull.api, pull.repo, target.base, target.sha, names, pr["exclude"]):
         pr["snapshot"] = snapshot
+        if settings.backend == "docker":
+            return docker.Sandbox(limits, local(pr)), True
     return nullcontext(), bool(snapshot)
 
 

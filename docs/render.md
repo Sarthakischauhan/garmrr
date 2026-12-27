@@ -100,7 +100,7 @@ npx wrangler@4 secret put ALERT_URL --config edge/wrangler.jsonc
 - **Signatures and polling:** Worker verifies GitHub HMAC before queuing routing metadata. The consumer signs `/jobs` with a fresh timestamp (5-minute freshness window). `202` with a matching pending receipt schedules a 60s poll; after 23 hours polls use the normal retry budget. Only `200` with a matching completion receipt ends polling.
 - **Attempts and dead-lettering:** Three failed attempts (or one on model quota exhaustion) stop new claims, post a failure comment on the next poll and end polling. Unreported crashes count as one attempt when the 90s lease expires. Repeated failures move to `garmrr-failed` after 60 retries. Cloudflare Free keeps messages for 24 hours with 10,000 standard operations/day.
 - **Ephemeral disk:** Render Free sleeps on idle and can lose local SQLite. The overview comment carries a hidden commit/command marker so redeliveries, commands, thread replies and incremental reviews recover from GitHub alone. Dry runs post nothing, so a restart repeats model work.
-- **Orphaned Sprites:** garmrr deletes Sprites on exit, expiry, startup and every minute while awake. For independent cleanup while Render is down, run `python -m garmrr.server.adapters.sandbox.sprites` with `SPRITES_TOKEN` on an external scheduler.
+- **Orphaned Sprites:** garmrr deletes Sprites on exit, expiry, startup and every minute while awake. For independent cleanup while Render is down, run `python -m garmrr.sandbox.sprites` with `SPRITES_TOKEN` on an external scheduler.
 
 ## Alerts
 

@@ -7,9 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
-from garmrr.agent.sandbox.docker import archive, docker_shell
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.files import RepoTools
+from garmrr.sandbox.docker import archive, docker_shell
 
 
 def snapshot():
@@ -24,7 +24,7 @@ def snapshot():
 
 class DockerTests(unittest.IsolatedAsyncioTestCase):
     async def test_boot_and_teardown(self):
-        with patch("garmrr.agent.sandbox.docker.docker", new_callable=AsyncMock) as cli:
+        with patch("garmrr.sandbox.docker.docker", new_callable=AsyncMock) as cli:
             data = snapshot()
             async with docker_shell(data, SandboxLimits()) as run:
                 await run("cat marker")
@@ -35,13 +35,13 @@ class DockerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cleanup.args, ("rm", "-f", upload.args[2]))
 
     async def test_cleanup_does_not_mask_startup_error(self):
-        with patch("garmrr.agent.sandbox.docker.docker", side_effect=[RuntimeError("startup"), RuntimeError("cleanup")]), self.assertLogs("garmrr.agent.sandbox.docker"):
+        with patch("garmrr.sandbox.docker.docker", side_effect=[RuntimeError("startup"), RuntimeError("cleanup")]), self.assertLogs("garmrr.sandbox.docker"):
             with self.assertRaisesRegex(RuntimeError, "startup"):
                 async with docker_shell(snapshot(), SandboxLimits()):
                     self.fail()
 
     async def test_upload_failure(self):
-        with patch("garmrr.agent.sandbox.docker.docker", side_effect=["", RuntimeError("upload"), ""]) as cli:
+        with patch("garmrr.sandbox.docker.docker", side_effect=["", RuntimeError("upload"), ""]) as cli:
             with self.assertRaisesRegex(RuntimeError, "upload"):
                 async with docker_shell(snapshot(), SandboxLimits()):
                     self.fail()
@@ -55,14 +55,14 @@ class DockerTests(unittest.IsolatedAsyncioTestCase):
                 (root / revision / "a.py").write_text("x = 1\n")
             (root / "history.json").write_text("[]" + " " * 98)
             repo = RepoTools(root / "head", root / "base", history=root / "history.json")
-            with patch("garmrr.agent.sandbox.docker.UPLOAD", 112):
+            with patch("garmrr.sandbox.docker.UPLOAD", 112):
                 with tarfile.open(fileobj=io.BytesIO(archive(repo))) as bundle:
                     self.assertEqual(bundle.getnames(), ["base/a.py", "head/a.py", "history.json"])
-            with patch("garmrr.agent.sandbox.docker.UPLOAD", 111), self.assertRaisesRegex(ValueError, "budget exceeded"):
+            with patch("garmrr.sandbox.docker.UPLOAD", 111), self.assertRaisesRegex(ValueError, "budget exceeded"):
                 archive(repo)
 
     async def test_cancel(self):
-        with patch("garmrr.agent.sandbox.docker.docker", new_callable=AsyncMock) as cli:
+        with patch("garmrr.sandbox.docker.docker", new_callable=AsyncMock) as cli:
             with self.assertRaises(asyncio.CancelledError):
                 async with docker_shell(snapshot(), SandboxLimits()):
                     raise asyncio.CancelledError

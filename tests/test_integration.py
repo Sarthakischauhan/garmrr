@@ -61,11 +61,12 @@ class ProofInDocker(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
             os.environ, {"EXECUTION_BACKEND": "docker", "SNAPSHOT_ROOT": tmp}
         ), played(investigator), patch(
-            "garmrr.agent.sandbox.docker.docker", new_callable=AsyncMock, return_value="test result"
+            "garmrr.sandbox.docker.docker", new_callable=AsyncMock, return_value="test result"
         ) as docker:
             payload = dict(case, snapshot=replay.snapshot(case, Path(tmp)), rules=[], guidance={},
                            min_severity="medium")
-            result = await review_files(payload, replay.changed_files(*replay.trees(case)))
+            async with replay.machine(payload) as sandbox:
+                result = await review_files(payload, replay.changed_files(*replay.trees(case)), sandbox)
             self.assertEqual(result["session"]["model"], "openai:gpt-5.4-mini")
             self.assertEqual(len(result["comments"]), 1)
             commands = [call.args for call in docker.await_args_list]

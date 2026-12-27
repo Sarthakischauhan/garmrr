@@ -43,7 +43,8 @@ That reviews the pull request in one process, with no server or queue, and print
 | Path | What it holds |
 | --- | --- |
 | [`src/garmrr/agent/`](src/garmrr/agent/README.md) | The agent: prompts, profiles, skills, tools, addons and the file that runs them |
-| [`src/garmrr/server/`](src/garmrr/server/README.md) | The GitHub App: jobs, pull requests, Sprites, storage and wording |
+| [`src/garmrr/sandbox/`](src/garmrr/sandbox/README.md) | Where the code of a pull request runs: a Fly Sprite or a Docker container |
+| [`src/garmrr/server/`](src/garmrr/server/README.md) | The GitHub App: jobs, pull requests, storage and wording |
 | [`src/garmrr/cli/`](src/garmrr/cli/README.md) | The `garmrr` command |
 | `edge/` | `worker.mjs` receives webhooks and drives the Queue. `owner.mjs` leases pull requests, `health.mjs` checks garmrr and sends alerts, `chips.mjs` draws model names |
 | `evals/` | Labeled cases, recorded sessions and the offline runner. Not shipped in the package |

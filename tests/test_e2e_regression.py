@@ -506,7 +506,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
         }
         self.env_patch = patch.dict(os.environ, self.env, clear=True)
         self.env_patch.start()
-        self.reap_patch = patch("garmrr.server.services.sandbox.reap", new_callable=AsyncMock)
+        self.reap_patch = patch("garmrr.sandbox.fly.reap", new_callable=AsyncMock)
         self.reap_patch.start()
         self.client_cm = TestClient(create_app())
         self.client = self.client_cm.__enter__()
