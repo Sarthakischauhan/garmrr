@@ -7,8 +7,18 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 1. GitHub calls the Cloudflare Worker, which checks the signature and puts the event on a Queue. The Queue delivers it to `/jobs` on garmrr with a second signature.
 2. garmrr claims a 90-second lease for the pull request from a Durable Object and renews it while it works. Only one job per PR runs at a time. A job gets three attempts, or one if the model account is out of quota. Then garmrr says so in a comment on the pull request. See [failure behavior](render.md#failure-behavior-and-limits).
 3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) with their skills from the base branch. It prepares the code when `REPO_TOOLS=true`.
-4. One agent reviews the pull request in one session and decides itself what to open, run and test. It calls `report` for each bug. `report` checks the changed line, the quoted evidence and earlier comments, and runs the test if there is one. A bug that takes a crash or unlucky timing is medium unless a test reproduced it. A refusal goes back to the agent, which corrects the finding or withdraws it with a reason. `finish` is refused while one is open, and a review that ends with one is never "safe". Refusals are stored in the run report. `finish` hands in the text, the labels, the earlier findings to close and, if someone asked something, the reply. garmrr refuses it without one.
+4. The pull request's agent wakes up with [what it remembers](#what-the-agent-remembers) and one message that says what is new: commits to review, something a person asked, or both. It decides itself what to open, run and test. It calls `report` for each bug. `report` checks the changed line, the quoted evidence and earlier comments, and runs the test if there is one. A bug that takes a crash or unlucky timing is medium unless a test reproduced it. A refusal goes back to the agent, which corrects the finding or withdraws it with a reason. `finish` is refused while one is open, and a review that ends with one is never "safe". Refusals are stored in the run report. `finish` hands in the text, the labels, the earlier findings to close and notes for the agent itself. If someone asked something, the last message of the agent is the reply.
 5. garmrr filters exact repeats, ranks high severity first and publishes every eligible finding. It checks the head before publication. A running model call can finish after a push. GitHub writes and SQLite commits are separate, so the bot checks for an existing review marker on retry.
+
+## What the agent remembers
+
+There is one agent for each pull request. Commits, commands and comments all wake it the same way, with the same prompt and tools. Only the message differs.
+
+- **Log:** when it stops, garmrr adds everything from that time to a log in the pull request's Durable Object. That includes a run that was cut short by a new push or a limit. Only the job that holds the lease can read or add to it. An entry can contain source, diffs, comments and tool output. It is compressed, not encrypted by garmrr, and deleted after 30 days.
+- **Context:** the next time, Symphony starts the session with what the log says, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said, each report with its refusal, what it closed and why, and the notes it left in `finish`. At most `worker.memory_chars` come back, newest first.
+- **Sandbox:** new every time. Nothing is kept in it.
+
+Conclusions belong to the commit they were made on, which every entry names. If the log cannot be read, the agent works without it. Runs from the command line have no log.
 
 ## What the agent has
 
@@ -20,7 +30,7 @@ Set `REPO_TOOLS=true` to let the reviewer look beyond the patch. How it does tha
 
 Either way:
 
-- The first message holds every diff, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
+- The message that wakes it holds every diff it has not reviewed yet, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit and those it reviewed before. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
 - `spawn_agent` and `message_agent` are Symphony's own subagents. The reviewer briefs a helper on anything it likes, with or without a [profile](usage.md#profiles), waits for it or carries on, and can write to it again. A helper has its own context and the same tools, except `report`, `finish` and these two. It gets half of the time that is left, and none outlives the review. The reviewer decides whether to ask, up to six times (`subagents`).
 - `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `report` or `finish`.
 - `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
@@ -69,8 +79,8 @@ Run `uv sync --locked --all-extras` and activate the environment.
 ## Sessions and sandboxes
 
 - Add the `sprites` extra for Fly Sprites, `mcp` for outside services and `tracing` for Langfuse. The Docker image includes all three.
-- Use `REVIEW_MODEL_REVIEW` and `REVIEW_MODEL_ANSWER` to override `REVIEW_MODEL`. Model caching depends on the provider.
-- Set `SESSION_DIR` to a private directory, such as `.garmrr/sessions` locally or `/data/sessions` in Compose. Symphony’s persistence addon writes new `*.checkpoints.jsonl` files. Existing coding agent journals remain separate. Checkpoints can contain source, tool results and model output. Each stage gets a fresh session. Job recovery restarts the review.
+- Model caching depends on the provider.
+- Set `SESSION_DIR` to a private directory, such as `.garmrr/sessions` locally or `/data/sessions` in Compose. Symphony’s persistence addon writes new `*.checkpoints.jsonl` files. Existing coding agent journals remain separate. Checkpoints can contain source, tool results and model output. A pull request keeps one session ID. Job recovery starts the run again.
 - `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
 - One command, and each of the four runs behind a test, has 60 seconds by default. Missing dependencies can make a test inconclusive. Exclusions remove files from the sandbox, but repository contents can still contain secrets.
 

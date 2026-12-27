@@ -115,28 +115,27 @@ def fitting(files, room):
 
 
 def review_input(pr, files, rest=()):
+    known = pr.get("reviewed_files", [])
     patches = changes(files)[0]
-    anchors = changes([*files, *rest])[1]
+    anchors = changes([*files, *rest, *known])[1]
     data = dict(
         title=pr["title"],
         description=(pr.get("body") or "")[:3000],
+        review=pr.get("review", True),
         patches=patches,
         rules=pr.get("rules", []),
         guidance=pr.get("guidance", {}),
         already_reported=pr.get("prior", []),
         rejected_feedback=pr.get("rejected", []),
     )
+    if commit := (pr.get("head") or {}).get("sha"):
+        data["commit"] = commit
     if rest:
         data["more_files"] = [dict(path=f["filename"], rows=len(f["patch"].split("\n"))) for f in rest]
-    if pr.get("available_labels"):
-        data["available_labels"] = pr["available_labels"]
+    if known:
+        data["reviewed_files"] = [f["filename"] for f in known]
     if pr.get("open_findings"):
         data["open_findings"] = [
             {k: f[k] for k in ("id", "path", "line", "body", "replies") if k in f} for f in pr["open_findings"]]
-    if pr.get("ask"):
-        data["ask"] = pr["ask"]
-    if pr.get("focus"):
-        data["focus"] = pr["focus"]
-    if pr.get("so_far"):
-        data["so_far"] = pr["so_far"]
+    data.update({k: pr[k] for k in ("available_labels", "ask", "so_far") if pr.get(k)})
     return data, anchors

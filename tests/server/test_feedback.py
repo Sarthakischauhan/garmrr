@@ -90,7 +90,7 @@ class LearningTests(unittest.TestCase):
 
         posts, out = [], io.StringIO()
         with github(False, posts) as api, patch("garmrr.agent.review", agent_review), redirect_stdout(out):
-            asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(self.db), pr, False))
+            asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(self.db), pr, False))
         self.assertEqual(posts, [])
         self.assertIn('"line": 1, "severity": "high", "proven": false, "tested": null, "body": "Null deref"', out.getvalue())
         self.assertIn("Null deref", self.db.execute("SELECT report FROM runs").fetchone()[0])
@@ -103,7 +103,7 @@ class LearningTests(unittest.TestCase):
             return {"summary": "Change", "comments": []}
 
         with github(broken, posts) as api, patch("garmrr.agent.review", agent_review):
-            asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(self.db), pr, True))
+            asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(self.db), pr, True))
         return posts, sent
 
     def test_rejected_reach_agent(self):
@@ -121,4 +121,4 @@ class LearningTests(unittest.TestCase):
         with patch("garmrr.agent.agent.run", return_value=record) as run:
             asyncio.run(review_files(dict(pr, rejected=["Race"]), files, model="m:x"))
         self.assertEqual(run.call_args.args[2]["rejected_feedback"], ["Race"])
-        self.assertIn("rejected_feedback", prompts.REVIEW)
+        self.assertIn("rejected_feedback", prompts.AGENT)

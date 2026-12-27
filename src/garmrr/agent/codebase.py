@@ -49,7 +49,7 @@ def local(pr):
 
 def tools(snapshot):
     budget = policy()
-    return RepoTools(snapshot, max_calls=budget.limits("review")["max_tool_calls"], max_bytes=budget.repository_bytes,
+    return RepoTools(snapshot, max_calls=budget.limits()["max_tool_calls"], max_bytes=budget.repository_bytes,
                      output_bytes=budget.tool_output_bytes).tools()
 
 

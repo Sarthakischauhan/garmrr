@@ -1,11 +1,11 @@
-"""The commit under review: its pull request, what was asked and the names it is remembered by."""
+"""What the agent was woken for: a pull request at one commit, whether that needs a review, and what was asked."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from garmrr.agent.memory import Memory
 from garmrr.server.adapters.github.pull_request import PullRequest
-from garmrr.server.models.commands import focus
 from garmrr.server.repositories.reviews import Reviews
 from garmrr.server.services.conversation import Ask
 
@@ -20,13 +20,10 @@ class Target:
     request: int
     reviews: list
     overview: dict | None
-    questions: tuple | list = ()
+    commits: bool = True
     ask: Ask | None = None
     listen: Callable | None = None
-
-    @property
-    def focus(self):
-        return "\n".join(focus(c["body"]) for c in self.questions)
+    memory: Memory | None = None
 
     @property
     def sha(self):

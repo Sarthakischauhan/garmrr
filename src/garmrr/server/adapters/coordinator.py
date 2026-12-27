@@ -1,4 +1,4 @@
-"""Client for the Cloudflare Worker: the lease its Durable Object holds for a pull request, and its webhook."""
+"""Client for the Cloudflare Worker: the lease and the log its Durable Object keeps for a pull request, and its webhook."""
 
 import asyncio
 import hashlib
@@ -41,15 +41,16 @@ class Lease:
         self.until = 0
         self.reason = None
         self.nudged = threading.Event()
+        self.entries, self.part = [], 0
         self.fields = dict(scope=f"{installation}:{repo.lower()}:{number}",
                            delivery=delivery, owner=uuid.uuid4().hex, kind=kind, sha=sha)
 
-    async def send(self, action):
+    async def send(self, action, **more):
         started = time.monotonic()
         url = os.environ["COORDINATOR_URL"].rstrip("/")
         if not trusted(url):
             raise ValueError("HTTPS coordinator required")
-        data = json.dumps(dict(self.fields, reason=self.reason, timestamp=int(time.time()), action=action)).encode()
+        data = json.dumps(dict(self.fields, **more, reason=self.reason, timestamp=int(time.time()), action=action)).encode()
         sig = hmac.new(os.environ["QUEUE_SECRET"].encode(), b"lease:" + data, hashlib.sha256)
         async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
             response = await client.post(url + "/lease", content=data, headers={"X-Garmrr-Lease": sig.hexdigest()})
@@ -58,6 +59,8 @@ class Lease:
             self.fields["generation"] = result["generation"]
         if result["state"] == "failed":
             self.reason = result.get("reason")
+        if result["state"] == "recalled":
+            self.entries = result["entries"]
         if result["state"] in ("claimed", "renewed"):
             self.until = started + LEASE - MARGIN
         return result["state"]
@@ -69,15 +72,31 @@ class Lease:
         except (httpx.HTTPError, ValueError, KeyError):
             log.warning("Lease release failed, waiting for expiry")
 
-    async def confirm(self, action):
+    async def confirm(self, action, **more):
         while True:
             try:
-                return await self.send(action)
+                return await self.send(action, **more)
             except httpx.HTTPError as exc:
                 if not transient(exc) or time.monotonic() + RETRY >= self.until:
                     raise
                 log.warning("Lease %s retrying after %s", action, type(exc).__name__)
             await asyncio.sleep(RETRY)
+
+    async def recall(self):
+        """What the agent did here before. Without it the agent still works, it only starts from nothing."""
+        try:
+            await self.confirm("recall")
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            log.warning("Log not read after %s", type(exc).__name__)
+        return self.entries
+
+    async def remember(self, entry):
+        self.part += 1
+        try:
+            if await self.confirm("remember", entry=entry, part=self.part) != "remembered":
+                log.warning("Log not written, the lease is lost")
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            log.warning("Log not written after %s", type(exc).__name__)
 
     async def check(self):
         if await self.confirm("renew") != "renewed":

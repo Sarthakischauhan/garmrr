@@ -84,7 +84,7 @@ class RestartTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         with httpx.Client(base_url="https://e.org", transport=httpx.MockTransport(self.github)) as api, \
                 patch.dict(os.environ, BOT_LOGIN="app[bot]", **env), patch.object(session, "review_files", review):
-            asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), self.github.pr(), True))
+            asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(db), self.github.pr(), True))
         db.close()
 
     def test_redelivery_does_not_review_or_post_again(self):

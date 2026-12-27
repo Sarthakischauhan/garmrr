@@ -163,7 +163,7 @@ class Boundaries(unittest.TestCase):
 
     def test_the_agent_holds_what_a_review_needs(self):
         held = {p.name for p in (SRC / "garmrr" / "agent").iterdir() if p.name not in ("__pycache__", "README.md", "__init__.py")}
-        self.assertEqual(held, {"agent.py", "prompts", "profiles", "skills", "tools", "addons",
+        self.assertEqual(held, {"agent.py", "memory.py", "prompts", "profiles", "skills", "tools", "addons",
                                 "session.py", "codebase.py", "snapshot.py", "models", "settings.py", "runs.yaml", "tracing.py", "version.py"})
 
     def test_every_layer_has_a_readme_that_names_its_files(self):

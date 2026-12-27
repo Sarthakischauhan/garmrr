@@ -25,19 +25,16 @@ Run everything on your machine with Docker (step 3), or on free hosting with [Re
 
 ## 2. Model key
 
-Edit [runs.yaml](../src/garmrr/agent/runs.yaml) or set `GARMRR_RUN_CONFIG` to a trusted YAML file. Restart after editing. Keep keys in `.env`. Set both provider and model together. For example, to spend more reasoning on reviews, edit the existing defaults and stages.
+Edit [runs.yaml](../src/garmrr/agent/runs.yaml) or set `GARMRR_RUN_CONFIG` to a trusted YAML file. Restart after editing. Keep keys in `.env`. Set both provider and model together. For example, to spend more reasoning on reviews, edit the existing defaults.
 
 ```yaml
 defaults:
   provider: openai
   model: gpt-5.4-mini
-  reasoning_effort: low
-stages:
-  review: {reasoning_effort: high}
-  answer: {provider: anthropic, model: claude-sonnet-5-5, reasoning_effort: null}
+  reasoning_effort: high
 ```
 
-This example needs both keys. Omit a stage field to inherit its default. Use `null` to leave effort to the provider. Symphony receives the selected effort directly, so choose a level your model supports. Model precedence is stage environment variable (e.g. `REVIEW_MODEL_REVIEW`), stage YAML, `REVIEW_MODEL`, then YAML defaults. Environment model values use `provider:model`.
+Use `null` to leave effort to the provider. Symphony receives the selected effort directly, so choose a level your model supports. One model does everything on a pull request. `REVIEW_MODEL` goes before the YAML defaults and uses `provider:model`.
 
 | Model | Key |
 | --- | --- |
@@ -47,7 +44,7 @@ This example needs both keys. Omit a stage field to inherit its default. Use `nu
 
 ### Vercel AI Gateway
 
-Set `AI_GATEWAY_API_KEY` in .env. Symphony also accepts `VERCEL_AI_GATEWAY_API_KEY`. For gateway-only reviews, remove any direct `REVIEW_MODEL` or stage overrides and edit the existing defaults in runs.yaml.
+Set `AI_GATEWAY_API_KEY` in .env. Symphony also accepts `VERCEL_AI_GATEWAY_API_KEY`. For gateway-only reviews, remove any direct `REVIEW_MODEL` and edit the existing defaults in runs.yaml.
 
 ```yaml
 defaults:
@@ -56,7 +53,7 @@ defaults:
   reasoning_effort: medium
 ```
 
-Use the gateway's vendor/model ID. For just one stage, set `REVIEW_MODEL_REVIEW=vercel:openai/gpt-5.4-mini`. Only stages using direct providers need their respective keys.
+Use the gateway's vendor/model ID.
 
 ## 3. Run on your machine with Docker
 

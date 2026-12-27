@@ -9,7 +9,7 @@ from garmrr.server.adapters import coordinator
 from garmrr.server.adapters.github.auth import GitHubError
 from garmrr.server.adapters.github.pull_request import mine
 from garmrr.server.models import presentation
-from garmrr.server.models.commands import TRUSTED, helped, is_ask, is_command, is_dismissal, is_recent
+from garmrr.server.models.commands import TRUSTED, helped, is_ask, is_command, is_dismissal, is_recent, questions
 
 MOST, REMEMBERED, LONGEST = 3, 12, 4000
 EYES, DONE = "eyes", "hooray"
@@ -63,6 +63,13 @@ def waiting(conversation, comments, store):
         if found := [c for c in thread if open_ask(c, finding)]:
             asks.append(Ask(found, [c for c in known(thread) if c["id"] < found[-1]["id"]]))
     return sorted(asks, key=lambda ask: ask.comments[-1].get("created_at") or "")[:MOST]
+
+
+def instructed(comments, reviewed, store):
+    """What people wrote after `/garmrr review` or `/garmrr full`, if no review covered it yet."""
+    served = helped([c.get("body") or "" for c in mine(comments)], "answer")
+    asked = [c for c in questions(comments, reviewed) if c["id"] not in served and not store.is_answered(c["id"])]
+    return Ask(asked, asked[:-1]) if asked else None
 
 
 def known(comments):

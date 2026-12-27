@@ -5,7 +5,7 @@ import time
 from importlib.util import find_spec
 from pathlib import Path
 
-from garmrr.agent.settings import STAGES, policy, provider_key_name
+from garmrr.agent.settings import policy, provider_key_name
 from garmrr.sandbox.fly import Sandbox
 from garmrr.server.adapters.github.auth import app_token, last_commits
 from garmrr.server.settings import Settings
@@ -13,10 +13,8 @@ from garmrr.server.settings import Settings
 
 def doctor():
     cfg = Settings.load()
-    providers = {cfg.stage_model(stage, cfg.model).partition(":")[0].upper()
-                 for stage in STAGES}
     required = ["APP_ID", "BOT_LOGIN", "WEBHOOK_SECRET", "QUEUE_SECRET", "INSTALLATION_ID"]
-    required.extend(provider_key_name(provider, os.environ) for provider in sorted(providers))
+    required.append(provider_key_name(cfg.model.partition(":")[0].upper(), os.environ))
     if cfg.backend == "sprites":
         required.append("SPRITES_TOKEN")
     missing = [name for name in required if not os.getenv(name)]

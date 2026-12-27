@@ -30,11 +30,11 @@ class LeaseTests(unittest.IsolatedAsyncioTestCase):
             try:
                 with patch.dict(os.environ, PUBLISH="false"), patch.object(pull_request, "installation_client"), \
                         patch.object(pull_request.PullRequest, "fetch", return_value=dict(head=dict(sha="new"))), \
-                        patch.object(pull_request, "process", AsyncMock()) as process:
+                        patch.object(pull_request, "wake", AsyncMock()) as wake:
                     await pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 2, "review"))
             finally:
                 active.reset(token)
-            self.assertEqual((process.await_count, lease.fields["sha"]), (started, leased or "new"))
+            self.assertEqual((wake.await_count, lease.fields["sha"]), (started, leased or "new"))
 
     async def test_the_review_queue_learns_which_commit_is_reviewed(self):
         sent = []
@@ -57,6 +57,18 @@ class LeaseTests(unittest.IsolatedAsyncioTestCase):
         finally:
             active.reset(token)
         self.assertEqual([(s["kind"], s["sha"]) for s in sent], [("chat", None), ("chat", "new")])
+
+    async def test_the_agent_works_without_its_log(self):
+        for answer in (httpx.Response(400), httpx.Response(200, json=dict(state="lost"))):
+            async def post(client, url, content, headers):
+                answer.request = httpx.Request("POST", url)
+                return answer
+
+            lease = Lease((1, "o/r", 2, "review"), "d", None)
+            with patch.dict(os.environ, COORDINATOR_URL="https://worker.example", QUEUE_SECRET="q" * 32), \
+                    patch.object(httpx.AsyncClient, "post", post), self.assertLogs("garmrr.server.adapters.coordinator", "WARNING"):
+                self.assertEqual(await lease.recall(), [])
+                await lease.remember("entry")
 
     async def run_with_renewals(self, outcomes=(), **state):
         calls, outcomes, sleep = [], list(outcomes), asyncio.sleep

@@ -146,7 +146,7 @@ class WorkerTests(unittest.TestCase):
             patch("garmrr.server.services.brief.prepare", return_value=snap) as prepare,
             patch("garmrr.server.services.session.review_files", return_value={"summary": "S", "comments": []}) as review,
         ):
-            asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), pr, True))
+            asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(db), pr, True))
         self.sandbox = review.call_args.args[2]
         return prepare, review.call_args.args[0]
 

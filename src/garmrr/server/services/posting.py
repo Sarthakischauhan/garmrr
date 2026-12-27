@@ -1,12 +1,10 @@
-"""Write a review on its pull request: that it started, the reply to a question, the findings and the overview."""
+"""Write a review on its pull request: that it started, the findings and the overview."""
 
 import json
 
 from garmrr.server.adapters import coordinator
 from garmrr.server.adapters.github.auth import GitHubError
-from garmrr.server.adapters.github.pull_request import mine
 from garmrr.server.models import presentation
-from garmrr.server.models.commands import focus, helped
 from garmrr.server.settings import Settings
 
 
@@ -20,19 +18,6 @@ async def announce(target):
     except GitHubError as error:
         print(target.pull.path, "start not announced", type(error).__name__, flush=True)
     return target.overview
-
-
-async def respond(target, answer):
-    pull, last = target.pull, target.questions[-1]
-    await coordinator.guard()
-    said = [c.get("body") or "" for c in mine(pull.conversation() + pull.diff_comments())]
-    if last["id"] in helped(said, "answer"):
-        return
-    body = presentation.answered(last["id"], [focus(c["body"]) for c in target.questions], answer)
-    if "path" in last:
-        pull.reply(last.get("in_reply_to_id") or last["id"], body)
-    else:
-        pull.comment(body)
 
 
 async def post(target, comments, settled, event, body, labels):

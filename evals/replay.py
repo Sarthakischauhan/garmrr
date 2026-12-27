@@ -192,10 +192,10 @@ async def review_case(case, args, root):
     elapsed = time.monotonic() - started
     used = [tokens(r.get("usage")) for r in log]
     result["sessions"] = [
-        {"stage": r.get("stage"), "elapsed": r.get("elapsed"), "tool_calls": len(r.get("tool_calls") or [])}
+        {"elapsed": r.get("elapsed"), "tool_calls": len(r.get("tool_calls") or [])}
         for r in log
     ]
-    result["tool_calls"] = [dict(c, stage=r.get("stage")) for r in log for c in r.get("tool_calls") or []]
+    result["tool_calls"] = [c for r in log for c in r.get("tool_calls") or []]
     result["tokens"] = {"input": sum(u[0] for u in used), "output": sum(u[1] for u in used)}
     result["cost"] = round(
         (result["tokens"]["input"] * args.price_in + result["tokens"]["output"] * args.price_out) / 1e6, 6

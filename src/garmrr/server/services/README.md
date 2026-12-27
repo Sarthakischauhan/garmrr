@@ -5,11 +5,11 @@ What garmrr does. A service decides and calls the other packages for the rest, s
 | | |
 | --- | --- |
 | `jobs.py` | Runs one job from the queue under the lease of its pull request |
-| `pull_request.py` | Decides whether a pull request needs a review, and lets the agent answer what people asked |
-| `target.py` | The commit under review, and the names garmrr remembers it by |
-| `review.py` | Reviews one commit: runs the agent on the files, decides the verdict and has it posted |
-| `brief.py` | What the agent gets: the files since the last review, what is known about the pull request, and the code |
-| `posting.py` | Writes the start, replies, findings and overview on the pull request, or prints them in a dry run |
+| `pull_request.py` | Wakes the agent with what waits for it: commits to review, commands and what people said |
+| `target.py` | What the agent was woken for, and the names garmrr remembers it by |
+| `review.py` | Runs the agent. If it handed in a review, decides the verdict and has it posted |
+| `brief.py` | What the agent gets: the files since the last review, what it remembers, what is known about the pull request, and the code |
+| `posting.py` | Writes the start, findings and overview on the pull request, or prints them in a dry run |
 | `live.py` | Posts each finding as soon as the agent has backed it up |
 | `session.py` | Runs the agent within the time that is left, and counts what it left unread |
 | `profiles.py` | Loads the profiles of a repository from its base branch, next to garmrr's own |

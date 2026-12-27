@@ -146,6 +146,48 @@ test("crashed runs count as attempts and an unclaimed expired lease stays renewa
   assert.equal((await send("claim","e",null,"next")).state,"claimed");
 });
 
+test("only the lease holder reads and adds to the log, and it outlives the job", async () => {
+  const rows = new Map();
+  const storage = {transaction: fn => fn(storage), get: key => rows.get(key), put: (key, val) => rows.set(key, val),
+    delete: keys => [keys].flat().forEach(key => rows.delete(key)), getAlarm: () => 1, setAlarm: () => {},
+    list: ({prefix = "", reverse, limit = Infinity, startAfter = ""}) => {
+      const found = [...rows].filter(([key]) => key.startsWith(prefix) && key > startAfter).sort(([a], [b]) => a < b ? -1 : 1);
+      return new Map((reverse ? found.reverse() : found).slice(0, limit));
+    }};
+  const object = new ReviewOwner({storage});
+  const env = {QUEUE_SECRET: "queue", OWNERS: {getByName: () => ({fetch: (url, init) => object.fetch(new Request(url, init))})}};
+  const send = async (action, delivery, generation, more = {}) => {
+    const body = JSON.stringify({action, delivery, generation, owner: "a", scope: "1:o/r:2", timestamp: Math.floor(Date.now() / 1000), ...more});
+    const res = await worker.fetch(new Request("https://worker.invalid/lease", {method: "POST", body, headers: {
+      "X-Garmrr-Lease": createHmac("sha256", "queue").update("lease:" + body).digest("hex")}}), env);
+    return res.status === 200 ? res.json() : res.status;
+  };
+  const first = (await send("claim", "d1")).generation;
+  assert.deepEqual(await send("recall", "d1", first), {state: "recalled", entries: []});
+  const long = "x".repeat(100_000);
+  assert.equal((await send("remember", "d1", first, {part: 1, entry: long})).state, "remembered");
+  assert.equal((await send("remember", "d1", first, {part: 2, entry: "two"})).state, "remembered");
+  assert.equal((await send("remember", "d1", first, {part: 2, entry: "two"})).state, "remembered");
+  assert.equal(await send("remember", "d1", first, {entry: "no part"}), 400);
+  assert.equal(await send("renew", "d1", first, {entry: long}), 413);
+  await send("finish", "d1", first);
+  const next = (await send("claim", "d2")).generation;
+  assert.equal((await send("remember", "d1", first, {part: 3, entry: "late"})).state, "done");
+  assert.equal((await send("recall", "d2", first)).state, "lost");
+  assert.equal((await send("remember", "d2", next, {part: 1, entry: "three"})).state, "remembered");
+  assert.deepEqual((await send("recall", "d2", next)).entries, [long, "two", "three"]);
+  for (let i = 2; i < 30; i++) await send("remember", "d2", next, {part: i, entry: String(i)});
+  const {entries} = await send("recall", "d2", next);
+  assert.deepEqual([entries.length, entries.at(-1)], [20, "29"]);
+  const aged = days => { for (const row of rows.values()) if (row.entry) row.at = Date.now() - days * 86400000; };
+  aged(29);
+  await object.alarm();
+  assert.equal([...rows.keys()].filter(key => key.startsWith("log:")).length, 31);
+  aged(31);
+  await object.alarm();
+  assert.equal([...rows.keys()].filter(key => key.startsWith("log:")).length, 0);
+});
+
 test("an outage alerts once after two misses, and once when it ends", async t => {
   const rows = new Map();
   const env = {BACKEND_URL: "https://example.invalid", ALERT_URL: "https://alerts.invalid/hook"};

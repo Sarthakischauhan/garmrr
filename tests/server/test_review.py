@@ -113,7 +113,7 @@ class ReviewTests(unittest.TestCase):
             ) as self.review,
         ):
             for _ in range(2):
-                asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), pr, publish))
+                asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(db), pr, publish))
         db.close()
         return posts
 
@@ -168,7 +168,7 @@ class ReviewTests(unittest.TestCase):
             ) as self.review,
         ):
             current = dict(pr, head={"sha": head})
-            asyncio.run(pull_request.process(PullRequest(api, "o/r", 1), Reviews(db), current, True))
+            asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(db), current, True))
         self.compared = compared
         return posts
 
@@ -195,8 +195,8 @@ class ReviewTests(unittest.TestCase):
         reply = dict(id=9, path="a.py", body="/garmrr review I pushed the fix", in_reply_to_id=1, author_association="OWNER")
         self.assertEqual(len(self.bot(db)), 0)
         posts = self.bot(db, inline=[reply])
-        self.assertEqual([p for p, _ in posts], [POSTED[0], "/repos/o/r/pulls/1/comments/1/replies", *POSTED[1:]])
-        self.assertIn("> I pushed the fix", posts[1][1]["body"])
+        self.assertEqual([p for p, _ in posts], [*POSTED, "/repos/o/r/pulls/1/comments/1/replies"])
+        self.assertEqual(self.review.call_args.args[0]["ask"]["request"], "/garmrr review I pushed the fix")
         self.assertEqual(self.bot(db, inline=[reply]), [])
 
     def test_a_command_is_acknowledged(self):
@@ -313,16 +313,15 @@ class ReviewTests(unittest.TestCase):
 
         with (
             patch("garmrr.server.adapters.github.auth.app_token", return_value="jwt"),
-            patch("garmrr.server.services.pull_request.process") as process,
-            patch("garmrr.server.services.pull_request.chat") as answer,
+            patch("garmrr.server.services.pull_request.wake") as wake,
             patch("garmrr.server.services.overview.recount") as self.recount,
             patch.dict(os.environ, INSTALLATION_ID=allow, PUBLISH="true"),
         ):
             asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), job, httpx.MockTransport(respond)))
-        return seen, process, answer
+        return seen, wake
 
     def test_handle_review(self):
-        seen, process, answer = self.handle((1, "o/r", 7, "review"))
+        seen, wake = self.handle((1, "o/r", 7, "review"))
         self.assertEqual(
             seen,
             [
@@ -330,19 +329,18 @@ class ReviewTests(unittest.TestCase):
                 ("GET", "/repos/o/r/pulls/7", "Bearer t1"),
             ],
         )
-        self.assertEqual(process.call_args.args[0].path, "/repos/o/r/pulls/7")
-        self.assertEqual(process.call_args.args[2:], (dict(pr, number=7), True))
-        answer.assert_not_called()
+        self.assertEqual(wake.call_args.args[0].path, "/repos/o/r/pulls/7")
+        self.assertEqual((*wake.call_args.args[2:4], wake.call_args.args[5]), (dict(pr, number=7), True, True))
         self.recount.assert_not_called()
 
     def test_handle_a_resolved_conversation(self):
-        _, process, answer = self.handle((1, "o/r", 7, "recount"))
-        self.assertEqual((process.called, answer.called, self.recount.call_count), (False, False, 1))
+        _, wake = self.handle((1, "o/r", 7, "recount"))
+        self.assertEqual((wake.called, self.recount.call_count), (False, 1))
 
     def test_a_failed_recount_is_retried_but_never_undoes_an_answer(self):
         with patch("garmrr.server.adapters.github.auth.app_token", return_value="jwt"), \
                 patch("garmrr.server.services.overview.recount", side_effect=RuntimeError), \
-                patch("garmrr.server.services.pull_request.chat") as answer, \
+                patch("garmrr.server.services.pull_request.wake") as answer, \
                 patch.dict(os.environ, INSTALLATION_ID="1", PUBLISH="true"):
             api = httpx.MockTransport(lambda _: httpx.Response(200, json=dict(pr, token="t1")))
             asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 7, "question"), api))
@@ -350,11 +348,10 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 asyncio.run(pull_request.handle(sqlite3.connect(":memory:"), (1, "o/r", 7, "recount"), api))
 
-    def test_handle_chat(self):
-        _, process, answer = self.handle((1, "o/r", 7, "question"))
-        process.assert_not_called()
-        self.assertEqual(answer.call_args.args[0].path, "/repos/o/r/pulls/7")
+    def test_handle_a_question(self):
+        _, wake = self.handle((1, "o/r", 7, "question"))
+        self.assertEqual((wake.call_args.args[0].path, wake.call_args.args[5]), ("/repos/o/r/pulls/7", False))
 
     def test_allowlist(self):
-        seen, process, _ = self.handle((1, "o/r", 7, "review"), allow="3, 2")
-        self.assertEqual((seen, process.called), ([], False))
+        seen, wake = self.handle((1, "o/r", 7, "review"), allow="3, 2")
+        self.assertEqual((seen, wake.called), ([], False))
