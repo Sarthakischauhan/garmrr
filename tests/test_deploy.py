@@ -54,8 +54,9 @@ class Deploy(unittest.TestCase):
     def test_compose_gives_each_service_only_its_own_secrets(self):
         services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]
         self.assertEqual(set(services), {"edge", "garmrr", "tunnel"})
-        self.assertEqual(set(services["edge"]["environment"]), {"BACKEND_URL", "ALERT_URL", "WEBHOOK_SECRET", "QUEUE_SECRET"})
-        for secret in ("ALERT_URL", "WEBHOOK_SECRET"):
+        self.assertEqual(set(services["edge"]["environment"]), {
+            "BACKEND_URL", "ALERT_URL", "WEBHOOK_SECRET", "QUEUE_SECRET", "BOT_LOGIN", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "SESSION_SECRET"})
+        for secret in ("ALERT_URL", "WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET", "SESSION_SECRET"):
             self.assertNotIn(secret, services["garmrr"]["environment"])
         self.assertNotIn("environment", services["tunnel"])
         self.assertNotIn("ports", services["garmrr"])

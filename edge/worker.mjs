@@ -1,12 +1,33 @@
 import {chip} from "./chips.mjs";
 import {alert, Health, ping} from "./health.mjs";
 import {ReviewOwner} from "./owner.mjs";
+import {api} from "./queue.mjs";
+import {auth} from "./session.mjs";
 import {sign, verify} from "./signature.mjs";
 
 export {Health, ReviewOwner};
 
 const events = new Set(["pull_request", "issue_comment", "pull_request_review_comment", "pull_request_review_thread"]);
 const reply = status => new Response(null, {status});
+const reviewed = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
+
+function asksForReview({event, payload}) {
+  if (event === "pull_request") return reviewed.has(payload.action);
+  return payload.action === "created" && /^[/@]garmrr?\b/i.test(payload.comment?.body ?? "");
+}
+
+// Tells the pull request's owner what waits in the Queue. Only the review queue page reads it, so it never fails an event.
+async function note(env, action, {delivery, event, payload}) {
+  const target = payload.pull_request ?? payload.issue;
+  if (!target || !asksForReview({event, payload})) return;
+  const scope = `${payload.installation.id}:${payload.repository.full_name.toLowerCase()}:${target.number}`;
+  try {
+    await env.OWNERS.getByName(scope).fetch("https://owner.internal/", {
+      method: "POST", body: JSON.stringify({action, delivery, sha: target.head?.sha})});
+  } catch {
+    console.warn("Queue status not saved");
+  }
+}
 
 async function webhook(request, env) {
   if (request.method !== "POST") return reply(405);
@@ -37,6 +58,7 @@ async function webhook(request, env) {
       in_reply_to_id: c.in_reply_to_id, body: (c.body || "").trim().slice(0, 24)}
   };
   await env.REVIEWS.send({delivery, event, payload}, {delaySeconds: event === "pull_request" ? 10 : 0});
+  await note(env, "queue", {delivery, event, payload});
   return reply(202);
 }
 
@@ -62,6 +84,7 @@ async function lost(batch, env) {
     const number = (payload.pull_request ?? payload.issue)?.number;
     try {
       await alert(env, `Garmrr gave up on ${payload.repository.full_name}#${number}. Comment /garmrr there to try again. GitHub delivery: ${delivery}`);
+      await note(env, "drop", msg.body);
       msg.ack();
     } catch {
       msg.retry({delaySeconds: 900});
@@ -75,6 +98,8 @@ export default {
   async fetch(request, env) {
     const {pathname} = new URL(request.url);
     if (pathname.startsWith("/chips/")) return chip(pathname);
+    if (pathname.startsWith("/api/")) return api(request, env);
+    if (pathname.startsWith("/auth/")) return auth(request, env);
     const route = routes[pathname];
     return route ? route(request, env) : reply(404);
   },
@@ -96,6 +121,7 @@ export default {
           headers: {"Content-Type": "application/json", "X-Garmrr-Signature": "sha256=" + await sign(env.QUEUE_SECRET, body)}
         });
         if (res.status === 200 && res.headers.get("X-Garmrr-Done") === msg.body.delivery) {
+          await note(env, "drop", msg.body);
           msg.ack();
           continue;
         }

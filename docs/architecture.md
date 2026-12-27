@@ -29,6 +29,10 @@ Either way:
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
 - If the code cannot be prepared, the review falls back to the patches and the details say so.
 
+## The review queue
+
+The Worker also serves the [review queue](queue.md). It is on the Worker because that is always awake, sees every event and already holds the leases, while Render sleeps and can lose its disk. When an event that asks for a review enters the Queue, the Worker notes it at the pull request's Durable Object and removes the note when the event is done. garmrr sends the kind of job and the commit with its lease. The queue joins that with what GitHub shows the signed-in person. Nothing in a review waits for it.
+
 ## Limits
 
 - A renamed file without changes counts as reviewed. Other files without a patch are skipped. When a session fills the context of the model, Symphony drops the oldest tool results and keeps the first message.

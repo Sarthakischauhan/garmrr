@@ -11,10 +11,11 @@ Open an issue that says you found a security problem, **without any details**, a
 | garmrr process | The GitHub App key, the model key, pull requests and code of every installed repository | |
 | Review agent | The code under review and its tools. The MCP tools you listed, if its profile names their server | GitHub, or any key |
 | Sandbox, where pull request code runs | A copy of the code. No network once the clone is done | Any key. The clone token is read-only, covers one repository and is revoked before that code runs |
-| Cloudflare Worker | The webhook secret and the secret it shares with garmrr | The GitHub App key and the model key |
+| Cloudflare Worker | The webhook secret and the secret it shares with garmrr. With the [review queue](docs/queue.md), also the app's client secret and, during a request, the GitHub token of the person who is signed in | The GitHub App key and the model key |
 
 - **Contents: Read and write** also lets the app push code. garmrr never does. GitHub requires it to resolve a review conversation. Protect your main branch, because a leaked app key could be used to push.
 - Everything in a pull request is treated as untrusted: its text, its code and what that code prints.
+- The review queue keeps that token only in an encrypted cookie that scripts cannot read, for up to eight hours. With it the queue can do what the app and the person may both do. Anyone with a GitHub account can sign in, and sees only what GitHub already shows them. Writes are refused unless they come from the queue's own page.
 - Webhooks and jobs are refused without a valid signature.
 - An approval comes from a model that reads the pull request, so it is not a security review. Keep a human approval on sensitive branches.
 

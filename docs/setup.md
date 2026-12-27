@@ -4,7 +4,7 @@ Run everything on your machine with Docker (step 3), or on free hosting with [Re
 
 ## 1. Register the GitHub App
 
-1. Open [this prefilled form](https://github.com/settings/apps/new?name=garmrr&url=https://github.com/Sarthakischauhan/garmrr&public=false&webhook_active=true&pull_requests=write&contents=write&issues=write&events[]=pull_request&events[]=issue_comment&events[]=pull_request_review_comment&events[]=pull_request_review_thread). Pick a unique name.
+1. Open [this prefilled form](https://github.com/settings/apps/new?name=garmrr&url=https://github.com/Sarthakischauhan/garmrr&public=false&webhook_active=true&pull_requests=write&contents=write&issues=write&checks=read&statuses=read&events[]=pull_request&events[]=issue_comment&events[]=pull_request_review_comment&events[]=pull_request_review_thread). Pick a unique name.
 2. Fill in **Webhook URL** later (step 4); put any placeholder such as `https://example.com/webhook` for now.
 3. **Webhook secret:** run `openssl rand -hex 32` and paste the result. Keep it for `WEBHOOK_SECRET`.
 4. Check the form shows these, then create the app:
@@ -14,6 +14,7 @@ Run everything on your machine with Docker (step 3), or on free hosting with [Re
 | Pull requests | Read and write |
 | Contents | Read and write. garmrr never writes code: GitHub asks for this before an app may resolve a review conversation |
 | Issues | Read and write |
+| Checks, Commit statuses | Read-only, for the [review queue](queue.md) |
 | Metadata | Read (mandatory) |
 | Events | Pull request, Issue comment, Pull request review comment, Pull request review thread |
 
@@ -96,6 +97,8 @@ In the app settings set **Webhook URL** to the address from step 3 and save. Und
 1. Open or push to a PR on an installed repository.
 2. Check the logs for `findings dry run`. The queue is polled about once a minute.
 3. Set `PUBLISH=true` in `.env`, run `docker compose up -d` and comment `/garmrr`.
+
+To see every pull request in one place, set up the [review queue](queue.md#set-up).
 
 ## Troubleshooting
 

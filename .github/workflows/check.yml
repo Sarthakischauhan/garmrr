@@ -39,7 +39,7 @@ jobs:
       - run: uv sync --locked --all-extras
       - run: .venv/bin/python -m tests.instant
       - run: .venv/bin/python -m unittest -q
-      - run: node --test edge/worker.test.mjs
+      - run: node --test "edge/*.test.mjs"
       - run: uvx ruff@0.14.9 check
       - run: uv build
       - name: Smoke test the image

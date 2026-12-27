@@ -32,6 +32,8 @@ async def handle(db, job, transport=None):
                 return
             if kind == "review":
                 lease.current = partial(pull.is_current, lease.sha)
+        if lease:
+            lease.fields["sha"] = pr["head"]["sha"]
         if kind == "review":
             await process(pull, store, pr, publish, token=partial(clone_token, installation, repo, transport))
             return
