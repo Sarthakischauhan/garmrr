@@ -6,7 +6,7 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 
 1. GitHub calls the Cloudflare Worker, which checks the signature and puts the event on a Queue. The Queue delivers it to `/jobs` on garmrr with a second signature.
 2. garmrr claims a 90-second lease for the pull request from a Durable Object and renews it while it works. Only one job per PR runs at a time. A job gets three attempts, or one if the model account is out of quota. Then garmrr says so in a comment on the pull request. See [failure behavior](render.md#failure-behavior-and-limits).
-3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) from the base branch. It prepares the code when `REPO_TOOLS=true`.
+3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) with their skills from the base branch. It prepares the code when `REPO_TOOLS=true`.
 4. One agent reviews the pull request in one session and decides itself what to open, run and test. It calls `report` for each bug. `report` checks the changed line, the quoted evidence and earlier comments, and runs the test if there is one. A bug that takes a crash or unlucky timing is medium unless a test reproduced it. A refusal goes back to the agent, which corrects the finding or withdraws it with a reason. `finish` is refused while one is open, and a review that ends with one is never "safe". Refusals are stored in the run report. `finish` hands in the text, the labels, the earlier findings to close and, if someone asked something, the reply. garmrr refuses it without one.
 5. garmrr filters exact repeats, ranks high severity first and publishes every eligible finding. It checks the head before publication. A running model call can finish after a push. GitHub writes and SQLite commits are separate, so the bot checks for an existing review marker on retry.
 
@@ -22,6 +22,9 @@ Either way:
 
 - The first message holds every diff, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
 - `spawn_agent` asks another profile for help. The helper has its own context and the same tools, except `report`, `finish` and `spawn_agent`. It gets half of the time that is left. The reviewer decides whether to ask, up to six times (`subagents`).
+- `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `report` or `finish`.
+- `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
+- `mcp` asks an [outside service](usage.md#outside-services) that the run policy lists and the profile names. garmrr makes the call, so the sandbox still has no network and the agent never sees the key.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
 - If the code cannot be prepared, the review falls back to the patches and the details say so.
@@ -60,7 +63,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 
 ## Sessions and sandboxes
 
-- Add the `sprites` extra for Fly Sprites and `tracing` for Langfuse. The Docker image includes both.
+- Add the `sprites` extra for Fly Sprites, `mcp` for outside services and `tracing` for Langfuse. The Docker image includes all three.
 - Use `REVIEW_MODEL_REVIEW` and `REVIEW_MODEL_ANSWER` to override `REVIEW_MODEL`. Model caching depends on the provider.
 - Set `SESSION_DIR` to a private directory, such as `.garmrr/sessions` locally or `/data/sessions` in Compose. Symphony’s persistence addon writes new `*.checkpoints.jsonl` files. Existing coding agent journals remain separate. Checkpoints can contain source, tool results and model output. Each stage gets a fresh session. Job recovery restarts the review.
 - `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
@@ -75,7 +78,7 @@ Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and the HTTPS `LANGFUSE_BASE_UR
 - **Version:** every observation carries the version of the agent and a hash of its files, such as `0.0.1+3fa9c1d2`.
 - **Content:** input and output stay empty unless you set `LANGFUSE_CAPTURE_CONTENT=true`. That sends prompts, code, the model's thinking, tool calls, findings and exception text, with recognizable credentials masked. Without it, session and user are hashes and the repository tag is left out.
 - **Thinking:** a turn's `thinking_tokens` are part of its output tokens, not extra. The text appears only when the provider sends it.
-- **Long tool results:** one over 1,000 characters is sent once, in the input of the next turn, unless that turn could get too large to keep whole.
+- **Long tool results:** one over 1,000 characters is sent once, in the input of the next turn, unless that turn could get too large to keep whole. What a script got from a tool is sent with that call.
 - **Cache:** each model turn, the reviewer's session and the whole review (`garmrr.review`) carry `cache_hit_rate` in their metadata, the share of input tokens that came from the prompt cache. The session and the review also have `input_tokens` and `cached_input_tokens`. Helpers have no session of their own, so their turns count towards the review.
 - **Timing:** observations are sent as they finish, so a stuck review shows its progress. On SIGTERM garmrr cancels running reviews and sends their traces. A process that is killed outright loses the unfinished ones.
 

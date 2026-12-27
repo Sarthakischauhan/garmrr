@@ -10,6 +10,7 @@ What garmrr does. A service decides and calls the other packages for the rest, s
 | `live.py` | Posts each finding as soon as the agent has backed it up |
 | `session.py` | Runs the agent within the time that is left, and counts what it left unread |
 | `profiles.py` | Loads the profiles of a repository from its base branch, next to garmrr's own |
+| `skills.py` | Loads the skills that those profiles name, from the same branch |
 | `overview.py` | Finds the overview comment, and counts its open bugs again when someone resolves a conversation |
 | `threads.py` | Answers replies to findings |
 | `feedback.py` | Reads what people thought of earlier findings, and which are still open |

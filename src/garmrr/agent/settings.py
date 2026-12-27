@@ -74,6 +74,12 @@ class SandboxLimits(StrictConfig):
     command_seconds: PositiveInt = 60
 
 
+class McpServer(StrictConfig):
+    url: str = Field(pattern=r"^(https://|http://(localhost|127\.0\.0\.1)[:/])\S+$")
+    key: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]*_(KEY|TOKEN|SECRET)$")
+    tools: list[str] = Field(min_length=1)
+
+
 class RunPolicy(StrictConfig):
     defaults: Stage = Stage()
     stages: dict[Literal["review", "answer"], Stage] = {}
@@ -81,6 +87,7 @@ class RunPolicy(StrictConfig):
     sandbox: SandboxLimits = SandboxLimits()
     subagents: NonNegativeInt | None = 6
     profile_models: list[str] = []
+    mcp: dict[str, McpServer] = {}
     repository_bytes: PositiveInt | None = None
     tool_output_bytes: PositiveInt | None = 32000
     model_call_seconds: PositiveFloat | None = 120

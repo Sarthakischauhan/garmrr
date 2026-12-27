@@ -14,9 +14,11 @@ dependencies = [
   "httpx==0.28.1", "pydantic>=2.12,<3", "python-dotenv>=1.1",
   "fastapi==0.141.1", "uvicorn==0.52.1",
   "PyJWT[crypto]==2.13.0", "symphony-harness==0.0.19", "symphony-core==0.0.14",
+  "pydantic-monty==1.7.0",
 ]
 
 [project.optional-dependencies]
+mcp = ["mcp==2.4.1"]
 sprites = ["sprites-py==0.9.0"]
 tracing = ["opentelemetry-exporter-otlp-proto-http>=1.35,<2", "opentelemetry-sdk>=1.35,<2"]
 

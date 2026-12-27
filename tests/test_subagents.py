@@ -15,6 +15,7 @@ from core_ai.types import StreamEvent
 
 from evals.replay import write_tree
 from garmrr.agent.models.profile import Profile
+from garmrr.agent.models.skill import Skill
 from garmrr.agent.profiles import BUNDLED
 from garmrr.agent.session import review_files
 
@@ -54,13 +55,13 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             write_tree(self.root / "r" / name, {"cart.py": "x = 2\n"})
         self.enterContext(patch.dict(os.environ, SNAPSHOT_ROOT=str(self.root), SESSION_DIR=str(self.root / "sessions")))
 
-    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, **scripts):
+    async def review(self, policy="worker: {patch_chars: 100}", seconds=None, profiles=None, skills=None, **scripts):
         config = self.root / f"{abs(hash(policy))}.yaml"
         config.write_text(policy)
         self.models, registry, self.log = Models(**scripts), ModelRegistry(), io.StringIO()
         registry.register("fake", self.models)
         named = {n: Profile(n, f"I am {n}.", f"About {n}", **(profiles or {}).get(n, {})) for n in BUNDLED}
-        pr = dict(title="t", profiles=named, snapshot={"head": "r/head", "base": "r/base"})
+        pr = dict(title="t", profiles=named, skills=skills, snapshot={"head": "r/head", "base": "r/base"})
         with patch("core_ai.build_default_registry", return_value=registry), contextlib.redirect_stderr(self.log), \
                 patch.dict(os.environ, GARMRR_RUN_CONFIG=str(config)):
             return await review_files(pr, FILES, seconds=seconds, model="fake:lead")
@@ -77,8 +78,8 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             scout=[[("read_diff", dict(path="big.py"))], "Nobody."], skeptic=["wrong"],
             profiles=dict(skeptic=dict(effort="high", tools=("read_file",), model="fake:huge")))
         lead, scout, skeptic = (next(s for s in self.models.seen if s["name"] == n) for n in ("reviewer", "scout", "skeptic"))
-        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "read_diff", "report", "finish", "spawn_agent"])
-        self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "read_diff"])
+        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "report", "finish", "spawn_agent"])
+        self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff"])
         self.assertEqual(skeptic["tools"], ["read_file", "read_diff"])
         self.assertEqual((skeptic["options"].get("reasoning_effort"), scout["options"].get("reasoning_effort")), ("high", None))
         self.assertTrue(skeptic["model"].endswith("lead"))
@@ -91,6 +92,47 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(self.log.getvalue(), r"session \w+ scout tool read_diff success")
         self.assertEqual(self.log.getvalue().count("tool read_diff"), 1)
         self.assertEqual(len(list((self.root / "sessions").glob("*.jsonl"))), 3)
+
+    async def test_every_profile_opens_its_own_skills_only(self):
+        audit = Skill("audit", "How to audit", "Follow the input.", ".agents/skills/audit")
+        ledger = Skill("ledger", "How money moves", "Never round.")
+        await self.review(
+            reviewer=[[("skill", dict(name="ledger")), ("skill", dict(name="audit")), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+            scout=[[("skill", dict(name="audit"))], "ok"], skills=dict(audit=audit, ledger=ledger),
+            profiles=dict(reviewer=dict(skills=("ledger",)), scout=dict(skills=("audit", "gone"), tools=("read_file",))))
+        self.assertEqual(self.said(1), ["Never round.", "error: name must be one of ledger", "ok"])
+        scout = [s for s in self.models.seen if s["name"] == "scout"]
+        self.assertEqual(scout[0]["tools"], ["read_file", "read_diff", "skill"])
+        self.assertEqual(scout[1]["messages"][-1]["content"],
+                         "Follow the input.\n\nOther files of this skill are in .agents/skills/audit of the base branch.")
+
+    async def test_a_script_starts_helpers_within_the_limits(self):
+        code = """import asyncio
+tasks = [spawn_agent(profile='scout', task=f'Read {n}') for n in range(3)]
+found = await asyncio.gather(read_diff(path='big.py'), *tasks)
+print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], sum('no helpers left' in text for text in found))"""
+        report = await self.review("{subagents: 2, worker: {patch_chars: 100}}", scout=["ok"], reviewer=[
+            [("codemode", dict(code=code))], [("codemode", dict(code="await report(path='cart.py')"))], "Done."])
+        self.assertEqual(self.said(1), ["True ['ok', 'ok'] 1\n"])
+        self.assertIn("name 'report' is not defined", self.said(2)[1])
+        self.assertEqual(([h["profile"] for h in report["session"]["helpers"]], report["unread"]), (["scout", "scout"], []))
+        self.assertRegex(self.log.getvalue(), r"tool spawn_agent success[^$]*tool codemode success")
+
+    async def test_a_script_ends_with_the_review(self):
+        report = await self.review(seconds=2, scout=["hang"], reviewer=[
+            [("codemode", dict(code="await spawn_agent(profile='scout', task='x')\nwhile True:\n    pass"))], "Done."])
+        self.assertEqual(report["stopped"], "max_runtime_seconds")
+
+    async def test_only_the_profile_that_names_a_server_can_ask_it(self):
+        ask = "print(await mcp(server='docs'), await mcp(server='other'))"
+        await self.review("mcp: {docs: {url: 'http://127.0.0.1:9/mcp', tools: [find]}, other: {url: 'http://127.0.0.1:9/mcp', tools: [find]}}",
+                          reviewer=[[("codemode", dict(code=ask)), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+                          scout=[[("codemode", dict(code=ask))], "ok"], profiles=dict(scout=dict(mcp=("docs", "gone"))))
+        lead, scout = (next(s for s in self.models.seen if s["name"] == n)["tools"] for n in ("reviewer", "scout"))
+        self.assertEqual(("mcp" in lead, "mcp" in scout), (False, True))
+        self.assertIn("'mcp' is not registered", self.said(1)[0])
+        answer = [s for s in self.models.seen if s["name"] == "scout"][1]["messages"][-1]["content"]
+        self.assertRegex(answer, r"^error: docs is not available \(\w+\)\. Go on without it error: server must be one of docs")
 
     async def test_only_a_profile_that_pointed_at_the_code_gets_the_credit(self):
         bug = dict(path="cart.py", line=1, severity="medium", happens="ordinary", explanation="It is.", fix="Undo it.",

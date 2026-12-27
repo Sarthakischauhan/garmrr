@@ -22,7 +22,7 @@ They are not a record of separate approvals.
 | R1 | Maintainers control when reviews run. | Pause stops automatic reviews. A team member can still request one. An outside contributor cannot trigger it by commenting. | [Commands](usage.md#commands) |
 | R2 | Silence is insufficient for approval. | A clean but incomplete review cannot approve. A complete clean review can approve only with opt-in. Blocking requires its own opt-in and a high finding. | [Verdicts](usage.md#verdicts-and-labels) |
 | R3 | Authors can trust a reproduction claim. | The check must pass on base and fail on head. If both fail, the result is inconclusive. The test may depend on something missing from the sandbox. | [Reproduction rules](../src/garmrr/agent/models/proof.py) |
-| R4 | A contributor cannot change the rules judging their own change. | A PR that edits review settings or profiles is judged under the base policy. | [Profiles](usage.md#profiles) |
+| R4 | A contributor cannot change the rules judging their own change. | A PR that edits review settings, profiles or their skills is judged under the base policy. | [Profiles](usage.md#profiles) |
 | R5 | Work on one PR is serialized. | A second delivery while a lease is held must not start a concurrent review of that PR. | [Architecture](architecture.md) |
 | R6 | Feedback has a defined scope. | A rejection can inform future reviews. A reaction from someone without write access cannot itself close a finding. | [Learning](usage.md#learning) |
 

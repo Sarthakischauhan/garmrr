@@ -1,6 +1,6 @@
-"""Who an agent is: a named YAML file with instructions and, if wanted, a model, an effort and the tools it may use.
+"""Who an agent is: a named YAML file with instructions and, if wanted, a model, an effort, tools, skills and MCP servers.
 
-The same fields as a Symphony agent profile, plus description and effort.
+The same fields as a Symphony agent profile, plus description, effort, skills and mcp.
 """
 
 import re
@@ -11,9 +11,9 @@ import yaml
 FOLDER = ".agents/profiles"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh"}
-TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent"}
-FIELDS = {"name", "description", "instructions", "model", "effort", "tools"}
-INSTRUCTIONS, DESCRIPTION = 20_000, 300
+TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "codemode"}
+FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills", "mcp"}
+INSTRUCTIONS, DESCRIPTION, MOST = 20_000, 300, 10
 
 
 @dataclass(frozen=True)
@@ -24,12 +24,23 @@ class Profile:
     model: str | None = None
     effort: str | None = None
     tools: tuple[str, ...] | None = None
+    skills: tuple[str, ...] = ()
+    mcp: tuple[str, ...] = ()
 
     def allows(self, tool):
         return self.tools is None or tool in self.tools
 
     def introduce(self, rules):
         return f"{self.instructions}\n\n# The job\n\n{rules}"
+
+
+def names(data, field):
+    listed = data.get(field) or []
+    if not isinstance(listed, list) or not all(isinstance(name, str) and NAME.fullmatch(name) for name in listed):
+        raise ValueError(f"{field} must be a list of names")
+    if len(listed) > MOST:
+        raise ValueError(f"{field} may have up to {MOST} names")
+    return tuple(dict.fromkeys(listed))
 
 
 def parse(name, text):
@@ -60,4 +71,4 @@ def parse(name, text):
     if tools and not TOOLS.issuperset(tools):
         raise ValueError(f"tools may only name {', '.join(sorted(TOOLS))}")
     return Profile(name, words["instructions"], " ".join(description.split())[:DESCRIPTION], words["model"] or None, effort,
-                   None if tools is None else tuple(tools))
+                   None if tools is None else tuple(tools), names(data, "skills"), names(data, "mcp"))

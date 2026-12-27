@@ -16,6 +16,9 @@ stages:
   answer: {}  # Replies to review comments
 subagents: 6  # How many helpers the reviewer may start for one pull request. 0 turns them off.
 profile_models: []  # Models that a profile may choose, such as openai:gpt-5.4. With any other it runs on the review model.
+mcp: {}  # Outside services that a profile may read from, by name. Only the listed tools can be called.
+#   sentry: {url: "https://mcp.example.com/mcp", key: SENTRY_MCP_TOKEN, tools: [search_issues]}
+#   `key` is the environment variable that holds the bearer token.
 repository_bytes: null
 tool_output_bytes: 32000
 model_call_seconds: 120  # One model call. Then it is tried twice more. Raise it for slow, high-effort models. null disables it.
