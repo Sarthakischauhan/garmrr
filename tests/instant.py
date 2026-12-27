@@ -17,7 +17,7 @@ def run_unittest_module(name):
 
 def run_edge():
     started = time.perf_counter()
-    proc = subprocess.run(["node", "--test", "edge/*.test.mjs"], capture_output=True, text=True)
+    proc = subprocess.run(["node", "--test", "edge/tests/*.test.mjs"], capture_output=True, text=True)
     elapsed = time.perf_counter() - started
     passed = 0
     for line in proc.stdout.splitlines():

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import test from "node:test";
-import worker, {Health, ReviewOwner} from "./worker.mjs";
+import worker, {Health, ReviewOwner} from "../worker.mjs";
 
 const sign = (secret, body) => "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
 

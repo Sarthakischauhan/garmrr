@@ -26,3 +26,7 @@ export function finding(comment, bot) {
     profile: /(?:alt="|<kbd>)([\w-]+) profile["<]/.exec(chips)?.[1] ?? null,
     model: (/\/chips\/(?!profile\/)[^/"]+\/([^"]+)\.svg"/.exec(chips) ?? /<kbd>((?![^<]* profile<)[^<]+)<\/kbd>/.exec(chips))?.[1] ?? null};
 }
+
+export const readers = (bot, comments, status) => ({live: status, overview: overview(comments, bot),
+  finding: thread => finding((thread.first ?? thread.comments).nodes[0], bot),
+  conversation: thread => (thread.last ?? thread.comments).nodes.at(-1)?.author?.login});

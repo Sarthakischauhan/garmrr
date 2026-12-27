@@ -7,6 +7,8 @@ WORKDIR /app
 RUN mkdir /state && chown node:node /app /state
 USER node
 COPY *.mjs wrangler.jsonc ./
+COPY delivery ./delivery
+COPY api ./api
 COPY app ./app
 ENV CI=true WRANGLER_SEND_METRICS=false CLOUDFLARE_INCLUDE_PROCESS_ENV=true
 EXPOSE 8787

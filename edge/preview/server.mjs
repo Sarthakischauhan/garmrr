@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {extname, join, normalize} from "node:path";
 import {fileURLToPath} from "node:url";
-import {ReviewOwner} from "../owner.mjs";
+import {ReviewOwner} from "../delivery/owner.mjs";
 import worker from "../worker.mjs";
 import {play} from "./github.mjs";
 import {LIVE, PULLS} from "./pulls.mjs";

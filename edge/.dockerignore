@@ -1,5 +1,6 @@
 *
 !*.mjs
 !wrangler.jsonc
+!delivery
+!api
 !app
-*.test.mjs

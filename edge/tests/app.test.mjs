@@ -3,11 +3,11 @@ import {readFileSync, readdirSync} from "node:fs";
 import {dirname, join, relative} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
-import {narrow} from "./app/data/queue.mjs";
-import {path, read} from "./app/data/route.mjs";
-import {colored} from "./app/files/colors.mjs";
+import {narrow} from "../app/data/queue.mjs";
+import {path, read} from "../app/data/route.mjs";
+import {colored} from "../app/files/colors.mjs";
 
-const APP = fileURLToPath(new URL("./app/", import.meta.url));
+const APP = fileURLToPath(new URL("../app/", import.meta.url));
 const MAY_USE = {data: [], ui: [], facts: ["ui"], shell: ["ui", "data"], inbox: ["ui", "data", "facts"], files: ["ui", "data", "facts"], pull: ["ui", "data", "facts", "files"]};
 const files = readdirSync(APP, {recursive: true}).filter(f => !f.startsWith("vendor"));
 const text = f => readFileSync(join(APP, f), "utf8");

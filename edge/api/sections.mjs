@@ -9,7 +9,7 @@ const STATES = {APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "
 
 export const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const names = people => people.length < 3 ? people.join(" and ") : `${people[0]} and ${people.length - 1} others`;
-const person = who => ({login: who?.login ?? "ghost", avatar: who?.avatarUrl ?? null, bot: who?.__typename === "Bot"});
+export const person = who => ({login: who?.login ?? "ghost", avatar: who?.avatarUrl ?? null, bot: who?.__typename === "Bot"});
 
 export function checks(rollup) {
   if (!rollup) return null;

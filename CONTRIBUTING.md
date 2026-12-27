@@ -8,7 +8,7 @@ garmrr is a Python package with a small Cloudflare Worker in front. You need Pyt
 uv sync --locked --all-extras
 .venv/bin/python -m tests.instant
 .venv/bin/python -m unittest -q
-node --test "edge/*.test.mjs"
+node --test "edge/tests/*.test.mjs"
 uvx ruff@0.14.9 check
 uv build
 ```
@@ -33,7 +33,7 @@ That reviews the pull request in one process, with no server or queue, and print
 | A local diff, patches only | `garmrr review --local --base origin/main` |
 | Fly Sprites | `garmrr sandbox-check` |
 | Langfuse | `garmrr trace-check` |
-| Worker, queue and review queue logic | `node --test "edge/*.test.mjs"` |
+| Worker, queue and review queue logic | `node --test "edge/tests/*.test.mjs"` |
 | Review queue with sample data | `node edge/preview/server.mjs` |
 | Edge, queue, garmrr and Sprites together | `docker compose up -d --build --wait edge garmrr`, then `garmrr send <PR link>` |
 

@@ -90,3 +90,32 @@ export class ReviewOwner {
     if (keep) await this.storage.setAlarm(now+86400000);
   }
 }
+
+const ask = (env, installation, repo, number, message) => env.OWNERS.getByName(`${installation}:${repo.toLowerCase()}:${number}`)
+  .fetch("https://owner.internal/", {method: "POST", body: JSON.stringify(message)});
+
+const reviewed = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
+
+function asksForReview({event, payload}) {
+  if (event === "pull_request") return reviewed.has(payload.action);
+  return payload.action === "created" && /^[/@]garmrr?\b/i.test(payload.comment?.body ?? "");
+}
+
+// Tells the pull request's owner what waits in the Queue. Only the review queue page reads it, so it never fails an event.
+export async function note(env, action, {delivery, event, payload}) {
+  const target = payload.pull_request ?? payload.issue;
+  if (!target || !asksForReview({event, payload})) return;
+  try {
+    await ask(env, payload.installation.id, payload.repository.full_name, target.number, {action, delivery, sha: target.head?.sha});
+  } catch {
+    console.warn("Queue status not saved");
+  }
+}
+
+export async function live(env, installation, repo, number) {
+  try {
+    return await (await ask(env, installation, repo, number, {action: "status"})).json();
+  } catch {
+    return null;
+  }
+}

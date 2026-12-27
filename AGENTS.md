@@ -27,7 +27,7 @@ Layers (one-way calls: `cli` and `server` -> `agent`, `sandbox`, which do not kn
 uv sync --locked --all-extras
 .venv/bin/python -m tests.instant
 .venv/bin/python -m unittest -q
-node --test "edge/*.test.mjs"
+node --test "edge/tests/*.test.mjs"
 uvx ruff@0.14.9 check
 ```
 

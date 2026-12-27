@@ -4,19 +4,42 @@ The Cloudflare Worker in front of garmrr, and the [review queue](../docs/queue.m
 
 ## The Worker
 
+`worker.mjs` is where every request, queued event and cron tick enters. It only picks who handles it.
+
 | | |
 | --- | --- |
-| `worker.mjs` | Receives webhooks, drives the Queue and hands out the routes below |
+| `delivery/` | GitHub to garmrr: webhooks, the Queue, leases and health |
+| `api/` | The review queue's API and its sign-in |
+| `app/` | The review queue in the browser |
+| `chips.mjs` | Draws the model and profile names in GitHub comments |
+| `preview/` | Plays GitHub with sample data: `node edge/preview/server.mjs` |
+| `tests/` | One file for each folder: `node --test "edge/tests/*.test.mjs"` |
+
+Reviews keep working if `api/` and `app/` break: `delivery/` uses neither. `api/` asks `delivery/owner.mjs` what garmrr is doing and nothing else there. `layers.test.mjs` checks both.
+
+### delivery
+
+| | |
+| --- | --- |
+| `webhook.mjs` | Takes a webhook and puts it on the Queue |
+| `deliver.mjs` | Hands queued events to garmrr, and raises the alarm for the ones it gave up on |
+| `lease.mjs` | Lets garmrr claim, renew and give back a pull request |
 | `owner.mjs` | One Durable Object per pull request: its lease, and what garmrr is doing there |
 | `health.mjs` | Checks garmrr and sends alerts |
-| `chips.mjs` | Draws model names |
 | `signature.mjs` | Signs and checks messages |
-| `queue.mjs` | The review queue's API |
-| `session.mjs` | Sign-in with GitHub, kept in an encrypted cookie |
-| `github.mjs` | GitHub as the signed-in person |
+
+### api
+
+| | |
+| --- | --- |
+| `routes.mjs` | The addresses under `/api/` and what they answer |
+| `queue.mjs` | Every open pull request, in its section |
+| `pull.mjs` | One pull request with its files, conversations and checks |
+| `actions.mjs` | Reviews, comments, replies and merges |
 | `sections.mjs` | Whose turn it is, and what blocks a merge |
 | `findings.mjs` | Reads garmrr's own comments back |
-| `preview/` | Plays GitHub with sample data: `node edge/preview/server.mjs` |
+| `github.mjs` | GitHub as the signed-in person |
+| `session.mjs` | Sign-in with GitHub, kept in an encrypted cookie |
 
 ## The app
 

@@ -29,7 +29,7 @@ class PresentationTests(unittest.TestCase):
         overviews = [presentation.overview("<!-- garmrr:abc123:0 -->", verdict, found, reviewed=1, **about)
                      for verdict, found in (("safe", []), ("call", [BUG]), ("block", [BUG, BUG]), ("unsure", []))]
         script = """
-            import {finding, overview} from "./edge/findings.mjs";
+            import {finding, overview} from "./edge/api/findings.mjs";
             const {comments, overviews} = JSON.parse(process.argv[1]), by = body => ({author: {login: "garmrr"}, body});
             console.log(JSON.stringify([comments.map(b => finding(by(b), "garmrr")), overviews.map(b => overview([by(b)], "garmrr"))]))"""
         done = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(dict(comments=comments, overviews=overviews))],

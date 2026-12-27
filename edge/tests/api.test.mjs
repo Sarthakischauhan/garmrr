@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import test from "node:test";
-import {rows} from "./app/files/patch.mjs";
-import {usePull} from "./app/data/pull.mjs";
-import {h, render} from "./app/vendor/preact.mjs";
-import {play} from "./preview/github.mjs";
-import {PULLS} from "./preview/pulls.mjs";
-import {owners} from "./preview/server.mjs";
-import worker from "./worker.mjs";
+import {rows} from "../app/files/patch.mjs";
+import {usePull} from "../app/data/pull.mjs";
+import {h, render} from "../app/vendor/preact.mjs";
+import {play} from "../preview/github.mjs";
+import {PULLS} from "../preview/pulls.mjs";
+import {owners} from "../preview/server.mjs";
+import worker from "../worker.mjs";
 
 const SITE = "https://queue.example";
 
