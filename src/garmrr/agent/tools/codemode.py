@@ -13,7 +13,7 @@ from core_harness import Tool
 from core_harness.tool_runner import current_nested_runner
 from core_harness.types import ToolCall
 
-CALLED = ("bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "skill")
+CALLED = ("bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "skill", "mcp")
 CALLS = 64
 OUTPUT = 128_000
 LIMITS = monty.ResourceLimits(max_feed_duration_secs=10, max_memory=64 * 1024 * 1024)

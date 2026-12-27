@@ -24,6 +24,7 @@ Either way:
 - `spawn_agent` asks another profile for help. The helper has its own context and the same tools, except `report`, `finish` and `spawn_agent`. It gets half of the time that is left. The reviewer decides whether to ask, up to six times (`subagents`).
 - `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `report` or `finish`.
 - `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
+- `mcp` asks an [outside service](usage.md#outside-services) that the run policy lists and the profile names. garmrr makes the call, so the sandbox still has no network and the agent never sees the key.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
 - If the code cannot be prepared, the review falls back to the patches and the details say so.
@@ -62,7 +63,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 
 ## Sessions and sandboxes
 
-- Add the `sprites` extra for Fly Sprites and `tracing` for Langfuse. The Docker image includes both.
+- Add the `sprites` extra for Fly Sprites, `mcp` for outside services and `tracing` for Langfuse. The Docker image includes all three.
 - Use `REVIEW_MODEL_REVIEW` and `REVIEW_MODEL_ANSWER` to override `REVIEW_MODEL`. Model caching depends on the provider.
 - Set `SESSION_DIR` to a private directory, such as `.garmrr/sessions` locally or `/data/sessions` in Compose. Symphony’s persistence addon writes new `*.checkpoints.jsonl` files. Existing coding agent journals remain separate. Checkpoints can contain source, tool results and model output. Each stage gets a fresh session. Job recovery restarts the review.
 - `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.

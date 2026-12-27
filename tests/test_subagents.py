@@ -123,6 +123,17 @@ print(len(found[0]) > 900, [text for text in found if text.startswith('ok')], su
             [("codemode", dict(code="await spawn_agent(profile='scout', task='x')\nwhile True:\n    pass"))], "Done."])
         self.assertEqual(report["stopped"], "max_runtime_seconds")
 
+    async def test_only_the_profile_that_names_a_server_can_ask_it(self):
+        ask = "print(await mcp(server='docs'), await mcp(server='other'))"
+        await self.review("mcp: {docs: {url: 'http://127.0.0.1:9/mcp', tools: [find]}, other: {url: 'http://127.0.0.1:9/mcp', tools: [find]}}",
+                          reviewer=[[("codemode", dict(code=ask)), ("spawn_agent", dict(profile="scout", task="x"))], "Done."],
+                          scout=[[("codemode", dict(code=ask))], "ok"], profiles=dict(scout=dict(mcp=("docs", "gone"))))
+        lead, scout = (next(s for s in self.models.seen if s["name"] == n)["tools"] for n in ("reviewer", "scout"))
+        self.assertEqual(("mcp" in lead, "mcp" in scout), (False, True))
+        self.assertIn("'mcp' is not registered", self.said(1)[0])
+        answer = [s for s in self.models.seen if s["name"] == "scout"][1]["messages"][-1]["content"]
+        self.assertRegex(answer, r"^error: docs is not available \(\w+\)\. Go on without it error: server must be one of docs")
+
     async def test_only_a_profile_that_pointed_at_the_code_gets_the_credit(self):
         bug = dict(path="cart.py", line=1, severity="medium", happens="ordinary", explanation="It is.", fix="Undo it.",
                    evidence=[dict(path="cart.py", revision="head", line=1, code="x = 2")])

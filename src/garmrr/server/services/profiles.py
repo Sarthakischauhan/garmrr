@@ -2,6 +2,7 @@
 
 from garmrr.agent.models.profile import NAME, parse
 from garmrr.agent.profiles import BUNDLED
+from garmrr.agent.settings import policy
 
 MOST = 20
 
@@ -21,4 +22,6 @@ def load(pull, sha):
             warnings.append(f"Ignored the profile {f'`{name}`' if NAME.fullmatch(name) else 'with an odd name'}: {error}")
     if len(paths) > MOST:
         warnings.append(f"Ignored {len(paths) - MOST} of {len(paths)} profiles: only the first {MOST} by file name are read")
+    for name in sorted({name for profile in found.values() for name in profile.mcp} - set(policy().mcp)):
+        warnings.append(f"Ignored the MCP server `{name}`: whoever runs garmrr has not set it up")
     return BUNDLED | found, warnings

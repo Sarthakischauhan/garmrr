@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import httpx
 
@@ -15,8 +16,8 @@ from tests.fixtures import encode
 class ProfileTests(unittest.TestCase):
     def test_fields(self):
         full = parse("payments", "name: payments\ndescription: Knows billing\ninstructions: Follow the money.\n"
-                                 "model: openai:gpt-5.4\neffort: high\ntools: [bash]\nskills: [ledger, ledger]\n")
-        self.assertEqual(full, Profile("payments", "Follow the money.", "Knows billing", "openai:gpt-5.4", "high", ("bash",), ("ledger",)))
+                                 "model: openai:gpt-5.4\neffort: high\ntools: [bash]\nskills: [ledger, ledger]\nmcp: [bank]\n")
+        self.assertEqual(full, Profile("payments", "Follow the money.", "Knows billing", "openai:gpt-5.4", "high", ("bash",), ("ledger",), ("bank",)))
         self.assertTrue(full.allows("bash") and not full.allows("spawn_agent"))
 
     def test_a_symphony_profile_works_as_it_is(self):
@@ -62,6 +63,14 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(found["sql"].instructions, "From sql.yaml")
         self.assertEqual(warnings, ["Ignored the profile `sql`: another file has the same name",
                                     "Ignored 2 of 22 profiles: only the first 20 by file name are read"])
+
+    def test_a_server_that_is_not_set_up_is_named(self):
+        pull = SimpleNamespace(profile_paths=lambda sha: [PurePosixPath("a.yaml")], text=lambda sha, path: "instructions: x\nmcp: [bank, docs]")
+        ready = RunPolicy(mcp={"docs": {"url": "https://example.com/mcp", "tools": ["find"]}})
+        with patch.object(profiles, "policy", lambda: ready):
+            found, warnings = profiles.load(pull, "base")
+        self.assertEqual(found["a"].mcp, ("bank", "docs"))
+        self.assertEqual(warnings, ["Ignored the MCP server `bank`: whoever runs garmrr has not set it up"])
 
     def test_a_broken_reviewer_leaves_the_bundled_one_in_charge(self):
         for broken in ("- not a mapping", "instructions: x\nunknown: 1", "description: no instructions", "instructions: ["):

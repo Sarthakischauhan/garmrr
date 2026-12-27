@@ -26,6 +26,7 @@ from garmrr.agent.tools.bash import Bash
 from garmrr.agent.tools.codemode import Codemode
 from garmrr.agent.tools.finish import REVIEW as LONGEST
 from garmrr.agent.tools.finish import Finish, room
+from garmrr.agent.tools.mcp import Mcp
 from garmrr.agent.tools.read_diff import ReadDiff
 from garmrr.agent.tools.report import Prover, Reporter
 from garmrr.agent.tools.skill import Skills
@@ -44,7 +45,8 @@ def choose(stage, model, profile=None):
 
 def equip(profile, skills):
     known = [skills[name] for name in profile.skills if name in skills]
-    return [Skills(known).tool()] if known else []
+    servers = {name: server for name, server in policy().mcp.items() if name in profile.mcp}
+    return [*([Skills(known).tool()] if known else []), *([Mcp(servers).tool()] if servers else [])]
 
 
 async def run(model, prompt, data, tools=(), limits=None, stage="review", outcome=None, profile=None, addons=()):

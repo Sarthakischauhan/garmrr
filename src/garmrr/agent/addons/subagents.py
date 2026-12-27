@@ -9,7 +9,7 @@ from garmrr.agent.addons.trace import Trace
 from garmrr.agent.prompts import HELPER
 from garmrr.agent.settings import Settings, policy
 
-OWN = ("spawn_agent", "report", "finish", "skill")
+OWN = ("spawn_agent", "report", "finish", "skill", "mcp")
 
 
 class Subagents(SubagentAddon):

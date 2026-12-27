@@ -95,6 +95,7 @@ The reviewer sees the description of each profile and decides whether it needs h
 | `description` | When to ask it. Without one, the first line of the instructions |
 | `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff`, `spawn_agent` and `codemode`. `read_diff` is always there |
 | `skills` | Up to ten [skills](#skills) it can open |
+| `mcp` | Up to ten [outside services](#outside-services) it can read from |
 | `effort` | `minimal`, `low`, `medium`, `high` or `xhigh` |
 | `model` | Such as `openai:gpt-5.4`. Used only if whoever runs garmrr lists it under `profile_models` in the [run policy](architecture.md#run-policy) |
 | `name` | Optional. Must match the file name |
@@ -102,7 +103,7 @@ The reviewer sees the description of each profile and decides whether it needs h
 - A profile adds to the rules of a review and cannot remove them. What counts as a bug, the evidence and the verdict stay the same.
 - The base branch decides, so a pull request that edits a profile is still reviewed by the old one.
 - A file with a mistake is left out. So is a second file with the same name (`sql.yaml` and `sql.yml`) and any after the first 20. The details say why, and that review does not approve.
-- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort` and `skills` yet.
+- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort`, `skills` and `mcp` yet.
 
 ### Skills
 
@@ -119,6 +120,24 @@ instructions: |
 The agent sees the name and description of its skills and opens one when the job comes up, so an unused skill costs almost nothing. Scripts and other files next to the `SKILL.md` can be read, and run in the sandbox, where there is no network. To give the lead a skill, name it in your `reviewer.yaml`.
 
 A skill that is missing or has a mistake is left out. The details say why, and that review does not approve. A text can be up to 30,000 characters.
+
+### Outside services
+
+A profile can look things up over [MCP](https://modelcontextprotocol.io), such as an error tracker or your documentation. Whoever runs garmrr sets up the servers in the [run policy](architecture.md#run-policy), with the tools that may be called:
+
+```yaml
+# runs.yaml
+mcp:
+  sentry: {url: "https://mcp.example.com/mcp", key: SENTRY_MCP_TOKEN, tools: [search_issues]}
+```
+
+Then a profile names the ones it needs: `mcp: [sentry]`. No other profile can call them.
+
+- `key` is the name of the environment variable with the bearer token, never the token. It ends in `_KEY`, `_TOKEN` or `_SECRET`, so garmrr masks its value in everything it posts. With Docker Compose, add the variable to `environment` in `compose.yaml`.
+- List only tools that read. A tool that its server marks as one that writes is left out even if you list it.
+- Every repository that garmrr reviews can name every server you set up.
+- The text of a pull request can try to make the agent send something to a server. Set up only servers that may see your code.
+- Only servers over HTTPS work, without a sign-in page. A server that does not answer within a minute is skipped and the review goes on.
 
 ### Which profile drove a finding
 

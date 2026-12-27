@@ -9,7 +9,7 @@ Open an issue that says you found a security problem, **without any details**, a
 | Part | Has access to | Does not have |
 | --- | --- | --- |
 | garmrr process | The GitHub App key, the model key, pull requests and code of every installed repository | |
-| Review agent | The code under review and its tools | GitHub, or any key |
+| Review agent | The code under review and its tools. The MCP tools you listed, if its profile names their server | GitHub, or any key |
 | Sandbox, where pull request code runs | A copy of the code. No network once the clone is done | Any key. The clone token is read-only, covers one repository and is revoked before that code runs |
 | Cloudflare Worker | The webhook secret and the secret it shares with garmrr | The GitHub App key and the model key |
 
@@ -23,4 +23,5 @@ Open an issue that says you found a security problem, **without any details**, a
 - **Model provider:** titles, descriptions, patches, rules, guidance files and the code the agent reads. This also happens in dry runs. Check its data policy before you install garmrr.
 - **Fly Sprites**, if turned on: a clone of the repository, deleted after the review.
 - **Langfuse**, if turned on: IDs, timings and token counts. With `LANGFUSE_CAPTURE_CONTENT=true` also prompts, code and findings, with recognizable credentials masked.
+- **MCP servers**, if you set any up: whatever the agent asks them. A pull request can try to influence that, so use only servers that may see your code.
 - **Your own disk:** review history, the code itself when you review without Fly Sprites, and full sessions if you set `SESSION_DIR`.

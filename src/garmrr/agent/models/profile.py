@@ -1,6 +1,6 @@
-"""Who an agent is: a named YAML file with instructions and, if wanted, a model, an effort, the tools it may use and its skills.
+"""Who an agent is: a named YAML file with instructions and, if wanted, a model, an effort, tools, skills and MCP servers.
 
-The same fields as a Symphony agent profile, plus description, effort and skills.
+The same fields as a Symphony agent profile, plus description, effort, skills and mcp.
 """
 
 import re
@@ -12,7 +12,7 @@ FOLDER = ".agents/profiles"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh"}
 TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "codemode"}
-FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills"}
+FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills", "mcp"}
 INSTRUCTIONS, DESCRIPTION, MOST = 20_000, 300, 10
 
 
@@ -25,6 +25,7 @@ class Profile:
     effort: str | None = None
     tools: tuple[str, ...] | None = None
     skills: tuple[str, ...] = ()
+    mcp: tuple[str, ...] = ()
 
     def allows(self, tool):
         return self.tools is None or tool in self.tools
@@ -70,4 +71,4 @@ def parse(name, text):
     if tools and not TOOLS.issuperset(tools):
         raise ValueError(f"tools may only name {', '.join(sorted(TOOLS))}")
     return Profile(name, words["instructions"], " ".join(description.split())[:DESCRIPTION], words["model"] or None, effort,
-                   None if tools is None else tuple(tools), names(data, "skills"))
+                   None if tools is None else tuple(tools), names(data, "skills"), names(data, "mcp"))
