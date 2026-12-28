@@ -736,6 +736,17 @@ class InstantE2ERegressionTests(unittest.TestCase):
         self.assertEqual(len(self.replies()), 2)
         self.assertFalse([c for c in self.platform.issue_comments if "garmrr-about" in c["body"]])
 
+    def test_e2e_a_push_while_answering_keeps_the_reply_but_posts_no_comment(self):
+        async def agent(model, system, data, tools, limits):
+            by_name = {t.name: t for t in tools}
+            await by_name["finish"].execute(sink=None, args={"comments": [{
+                "path": "cart.py", "line": 2, "severity": "medium", "title": "Crashes when empty", "explanation": "len is 0."}]})
+            self.platform.pr["head"] = {"sha": "d" * 40}
+            return {"output_text": "No, `cart.py:2` crashes.", "tool_calls": [], "usage": {}}
+
+        self.ask("@garmrr is it safe to call twice?", "ask-moved", agent)
+        self.assertEqual((self.platform.diff_comments, self.platform.reviews, len(self.replies())), ([], [], 1))
+
     def test_e2e_drafts_and_closed_pull_requests_get_answers_only(self):
         tools_seen = []
 

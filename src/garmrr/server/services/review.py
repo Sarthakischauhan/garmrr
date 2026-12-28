@@ -32,13 +32,15 @@ async def run(target, config, record, since, full):
     comments = rank(results.comments)
     if publish and comments:
         comments = unseen(pull, comments)
-    if not target.commits and not results.review:
-        if publish and comments:
-            await posting.comment(target, comments)
-        record.update(status="answered", published=len(comments) if publish else 0)
-        return results
     current = pull.fetch()
-    if current["head"]["sha"] != sha or current["state"] != "open" or current["draft"]:
+    moved = current["head"]["sha"] != sha or current["state"] != "open" or current["draft"]
+    if not target.commits and not results.review:
+        posted = comments if publish and not moved else []
+        if posted:
+            await posting.comment(target, posted)
+        record.update(status="answered", published=len(posted))
+        return results
+    if moved:
         record["status"] = "stale"
         return results
 
