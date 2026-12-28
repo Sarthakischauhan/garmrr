@@ -1,4 +1,4 @@
-# What `run.sh local` changes: sandboxes run in this machine's Docker instead of on Fly.
+# What `make local` changes: sandboxes run in this machine's Docker instead of on Fly.
 services:
   sandbox:
     # Only built. garmrr starts a container from it for each review.

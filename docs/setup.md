@@ -87,7 +87,7 @@ The queue lives in memory, so events still waiting are lost when `edge` restarts
 
 ### Without Fly
 
-[`local/run.sh`](../local/README.md) switches between sandboxes on Fly and in your own Docker, and tries one pull request without posting.
+`make` [switches](../local/README.md) between sandboxes on Fly and in your own Docker, and tries one pull request without posting.
 
 ## 4. Connect the webhook
 

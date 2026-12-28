@@ -31,11 +31,11 @@ That reviews the pull request in one process, with no server or queue, and print
 | One layer | `.venv/bin/python -m unittest discover -t . tests/agent` |
 | Settings | `garmrr doctor` |
 | Review and harness | `garmrr review <PR link>` |
-| One pull request, printed and not posted | `local/run.sh try <PR link>` |
+| One pull request, printed and not posted | `make try PR=<PR link>` |
 | A local diff, patches only | `garmrr review --local --base origin/main` |
 | Fly Sprites | `garmrr sandbox-check` |
 | Langfuse | `garmrr trace-check` |
-| Every test, in a container | `local/run.sh test` |
+| Every test, in a container | `make test` |
 | Worker and review queue | `node --test "tests/*/*.test.mjs"` |
 | Review queue with sample data | `node src/web/preview.mjs` |
 | Edge, queue, garmrr and Sprites together | `docker compose up -d --build --wait edge garmrr`, then `garmrr send <PR link>` |

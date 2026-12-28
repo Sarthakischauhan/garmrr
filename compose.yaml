@@ -78,7 +78,7 @@ services:
     depends_on:
       edge:
         condition: service_healthy
-    command: tunnel --url http://edge:8787
+    command: tunnel --url http://edge:8787 --metrics 0.0.0.0:2000
 
 volumes:
   leases:
