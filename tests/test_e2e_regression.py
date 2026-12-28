@@ -807,12 +807,11 @@ class InstantE2ERegressionTests(unittest.TestCase):
             self.deliver_until_done(*second, "steer-2")
         return turns
 
-    def test_e2e_the_agent_remembers_what_it_dropped_after_a_restart(self):
+    def test_e2e_the_next_run_gets_the_history_of_the_session_after_a_restart(self):
         seen, sha = [], "d" * 40
         steps = [
             [("bash", dict(command="cat cart.py")), ("read_diff", dict(path="cart.py"))],
-            [("finish", dict(review="Averages a cart.", checked=["Callers of `total`: all pass a list"],
-                             notes=["Dropped: a queued review runs on later commits. `cart.py:2` compares the leased commit"]))],
+            [("finish", dict(review="Averages a cart.", checked=["Callers of `total`: all pass a list"]))],
             "Averages a cart.", "Nothing new."]
 
         class Provider:
@@ -841,10 +840,9 @@ class InstantE2ERegressionTests(unittest.TestCase):
             self.platform.add_issue_comment("alice", "@garmrr can a queued review run on later commits?")
             self.deliver_until_done("pull_request", self.pr_payload("synchronize", sha), "wake-2")
         self.assertEqual(len(seen), 4)
-        system, woken, finished, result, said, new = seen[3]
-        self.assertEqual(json.loads(woken.content), {"earlier": {"commit": first, "review": True}})
-        self.assertIn("compares the leased commit", finished.tool_calls[0]["function"]["arguments"])
-        self.assertEqual((result.content, said.content), ("accepted", "Averages a cart."))
+        *history, said, new = seen[3]
+        self.assertEqual(history, seen[2])
+        self.assertEqual((json.loads(history[1].content)["commit"], said.content), (first, "Averages a cart."))
         told = json.loads(new.content)
         self.assertEqual((told["commit"], told["review"], told["ask"]["request"]),
                          (sha, True, "@garmrr can a queued review run on later commits?"))

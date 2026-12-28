@@ -25,4 +25,4 @@ Open an issue that says you found a security problem, **without any details**, a
 - **Fly Sprites**, if turned on: a clone of the repository, deleted after the review.
 - **Langfuse**, if turned on: IDs, timings and token counts. With `LANGFUSE_CAPTURE_CONTENT=true` also prompts, code and findings, with recognizable credentials masked.
 - **MCP servers**, if you set any up: whatever the agent asks them. A pull request can try to influence that, so use only servers that may see your code.
-- **Your own disk:** review history, the code itself when you review without Fly Sprites, and the agent's full sessions in `SESSION_DIR`, which hold code and command output. A session is deleted after 30 days without use.
+- **Your own disk:** review history, the code itself when you review without Fly Sprites, and the agent's full sessions in `SESSION_DIR`, which hold code and command output. garmrr never deletes a session, so remove the file of a pull request when you no longer want it.

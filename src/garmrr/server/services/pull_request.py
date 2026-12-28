@@ -110,7 +110,7 @@ async def perform(target, config, since, full=False):
     if publish and target.ask:
         acknowledge(pull, target.ask.comments)
     listener = conversation.Listener(pull, target.store, publish, target.ask)
-    target = replace(target, listen=listener.listen, memory=brief.remembered(target))
+    target = replace(target, listen=listener.listen, history=brief.history(target))
     with target.store.run(pull.path, target.sha) as record, tracing.span(
         "garmrr.pull_request", "chain", **tracing.pull_request(pull, pr, publish), review_id=record["id"]
     ) as observation:

@@ -5,7 +5,7 @@ The agent: what it is told, what it can do, and the file that puts those togethe
 | | |
 | --- | --- |
 | `agent.py` | Builds Symphony's `CoreHarness` from a model, a prompt, tools and addons, and runs it. `review` runs it on new commits, on what someone asked for in `ask`, or on both |
-| `memory.py` | Saves each session as a JSONL file, and gives the agent back its earlier work on the pull request |
+| `history.py` | Saves each session as a JSONL file and loads it by its ID. Shortens it when the context is full |
 | `prompts/` | `agent.md` for the agent, whatever woke it, `heard.md` for what someone adds during a run, and `helper.md` for whoever the reviewer asks for help |
 | `profiles/` | Who does the work, one YAML file each. `reviewer` leads, the others help when it asks. A repository can add or replace them in `.agents/profiles/` |
 | `skills/` | Longer instructions for one part of the job, each a `SKILL.md`. The prompt includes garmrr's two, `settle-findings` only when there are any. A profile names the others it may open with the `skill` tool |

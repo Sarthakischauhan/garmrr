@@ -1,9 +1,9 @@
-"""What the agent gets when it is woken: what is new, what it remembers, what is known about the pull request, and the code."""
+"""What the agent gets when it is woken: what is new, its history, what is known about the pull request, and the code."""
 
 from contextlib import nullcontext
 
 from garmrr.agent.codebase import local
-from garmrr.agent.memory import Memory
+from garmrr.agent.history import History
 from garmrr.agent.session import file_rules
 from garmrr.agent.settings import Settings as AgentSettings
 from garmrr.agent.settings import policy
@@ -27,9 +27,9 @@ def incremental(target, files, since, full, complete=()):
     return (files, None) if names is None else ([f for f in files if f["filename"] in names], since)
 
 
-def remembered(target):
+def history(target):
     folder = AgentSettings.load().session_dir
-    return Memory(folder, target.scope, target.sha, policy().worker.memory_chars) if folder and target.publish else None
+    return History(folder, target.scope) if folder and target.publish else None
 
 
 def agent_input(target, config, review_id, files, since, known=()):

@@ -6,6 +6,7 @@ from functools import partial
 from time import monotonic
 
 import core_ai
+from core_ai.models.registry import context_limits
 from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLimitExceeded, PersistenceAddon
 
 from garmrr.agent.addons.refusals import Refusals
@@ -13,7 +14,7 @@ from garmrr.agent.addons.steering import Steering
 from garmrr.agent.addons.subagents import Subagents
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.addons.watchdog import Watchdog
-from garmrr.agent.memory import Memory
+from garmrr.agent.history import Compactor, History
 from garmrr.agent.models.comment import rank, summarize
 from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
@@ -48,12 +49,15 @@ def equip(profile, skills):
     return [*([Skills(known).tool()] if known else []), *([Mcp(servers).tool()] if servers else [])]
 
 
-async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), memory=None):
+async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), history=None):
     config, settings = policy(), Settings.load()
     model, effort = choose(model, profile)
-    memory = memory or Memory(settings.session_dir)
+    history = history or History(settings.session_dir)
     if profile:
         prompt = profile.introduce(prompt)
+    windows, name = context_limits(), model.partition(":")[2]
+    if size := windows.get(name.rpartition("/")[2]):
+        windows[name] = size  # Symphony does not know the models of a gateway, such as vercel:openai/gpt-5.4-mini.
     started, trace = monotonic(), Trace()
     with span("garmrr.session", "agent", model=model, effort=effort or "default") as session:
         text = json.dumps(data, ensure_ascii=False)
@@ -66,10 +70,10 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
                 reasoning_effort=effort,
                 system_prompt=prompt,
                 tools=list(tools),
-                addons=[trace, Refusals(), CompactionAddon(), Watchdog(config.model_call_seconds),
-                        PersistenceAddon(memory), *addons],
-                config=HarnessConfig(**(config.limits() if limits is None else limits)),
-                session_id=memory.id,
+                addons=[trace, Refusals(), CompactionAddon(Compactor(text)), Watchdog(config.model_call_seconds),
+                        PersistenceAddon(history), *addons],
+                config=HarnessConfig(**(config.limits() if limits is None else limits), context_limits=windows),
+                session_id=history.id,
             )
             try:
                 result = await harness.run(text)
@@ -93,7 +97,7 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
     return dict(record, model=model)
 
 
-async def review(model, pr, files, codebase, seconds=None, listen=None, memory=None):
+async def review(model, pr, files, codebase, seconds=None, listen=None, history=None):
     budget, known = policy(), pr.get("reviewed_files", [])
     reviewable = pr.get("state", "open") == "open" and not pr.get("draft")
     shown, rest = fitting(files, budget.worker.patch_chars)
@@ -110,7 +114,7 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, memory=N
         team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
     ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
                     LONGEST if pr.get("so_far") else room(len(anchors)), pr.get("min_severity") == "high",
-                    data["review"], memory is not None)
+                    data["review"])
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
@@ -122,7 +126,7 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, memory=N
                 comments=ending.comments, finished=ending.done,
                 review=ending.review,
                 labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
-            ), profile=lead, addons=[addon for addon in (team, steering) if addon], memory=memory,
+            ), profile=lead, addons=[addon for addon in (team, steering) if addon], history=history,
         )
     finally:
         if steering:

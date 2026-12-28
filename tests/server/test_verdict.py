@@ -415,13 +415,6 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.sent["ask"]["request"], "@garmrr review second?")
         self.assertEqual([c["body"].rpartition("\n")[2] for c in github.said if "garmrr-answer" in c["body"]], ["One.", "Two."])
 
-    def test_notes_are_asked_for_only_where_they_are_kept(self):
-        ending = Finish(None, remembers=True)
-        self.assertIn("notes", ending.tool().parameters["required"])
-        self.assertEqual(asyncio.run(ending.finish(review="x", checked=["x"], notes=["`a.py:1` holds"])), "accepted")
-        self.assertNotIn("holds", ending.review)
-        self.assertNotIn("notes", Finish(None).tool().parameters["properties"])
-
     def test_a_wrong_finding_is_withdrawn_with_the_reason(self):
         github = GitHub()
         self.review(github, bug())

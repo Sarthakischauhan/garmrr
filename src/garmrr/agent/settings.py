@@ -57,7 +57,6 @@ class Defaults(Budget):
 class PullRequestLimits(StrictConfig):
     patch_chars: PositiveInt | None = 800000
     review_seconds: PositiveFloat | None = 1800
-    memory_chars: PositiveInt | None = 60000
 
 
 class SandboxLimits(StrictConfig):
