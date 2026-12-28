@@ -42,7 +42,7 @@ async def docker_shell(data, budget):
             "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--user=65534:65534", "--pids-limit=128", "--memory=1g", "--cpus=1",
             "--tmpfs=/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777",
-            "--log-driver=none", "python:3.12-slim", "sleep", str(budget.lifetime_seconds),
+            "--log-driver=none", budget.image, "sleep", str(budget.lifetime_seconds),
         )
         await docker(
             "exec", "-i", name, "sh", "-ec",

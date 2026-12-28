@@ -81,7 +81,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 - Add the `sprites` extra for Fly Sprites, `mcp` for outside services and `tracing` for Langfuse. The Docker image includes all three.
 - Model caching depends on the provider.
 - `SESSION_DIR` holds the sessions, those of helpers included. Leave it empty to save none. Job recovery starts the run again.
-- `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
+- `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network, started from `sandbox.image` in `runs.yaml`. A server in a container needs the Docker command and the socket for it, which gives garmrr control of that Docker. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
 - One command has 60 seconds by default. Missing dependencies can keep a test from running. Exclusions remove files from the sandbox, but repository contents can still contain secrets.
 
 ## Tracing
