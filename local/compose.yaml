@@ -1,0 +1,23 @@
+# What `run.sh local` changes: sandboxes run in this machine's Docker instead of on Fly.
+services:
+  sandbox:
+    # Only built. garmrr starts a container from it for each review.
+    build:
+      context: .
+      dockerfile: local/Dockerfile
+    image: garmrr-sandbox
+    command: "true"
+
+  garmrr:
+    build:
+      target: docker
+    depends_on:
+      sandbox:
+        condition: service_completed_successfully
+    volumes:
+      - ${GARMRR_RUN_CONFIG:-./local/runs.yaml}:/etc/garmrr-runs.yaml:ro
+      # Lets garmrr start sandboxes, and so control all of this Docker. The sandboxes do not get it.
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      EXECUTION_BACKEND: docker
+      DOCKER_GROUP: ${DOCKER_GROUP:-0}

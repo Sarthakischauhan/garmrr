@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from garmrr.agent.settings import read_policy
 from garmrr.server.adapters.github import auth as app
 from garmrr.server.app import create_app
 
@@ -62,6 +63,12 @@ class Deploy(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file(), path)
         policy = next(v for v in services["garmrr"]["volumes"] if "runs.yaml" in v)
         self.assertTrue((ROOT / re.search(r":-(.+?)}", policy)[1]).is_file(), policy)
+
+    def test_a_local_server_starts_its_sandboxes_from_the_image_it_builds(self):
+        services = yaml.safe_load((ROOT / "local/compose.yaml").read_text())["services"]
+        limits = read_policy(ROOT / "local/runs.yaml").sandbox
+        self.assertEqual(limits.image, services["sandbox"]["image"])
+        self.assertIn(f" AS {services['garmrr']['build']['target']}\n", (ROOT / "Dockerfile").read_text())
 
     def test_compose_gives_each_service_only_its_own_secrets(self):
         services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]

@@ -1,4 +1,4 @@
-# Everything on one machine. Only the sandboxes run elsewhere, on Fly.
+# Everything on one machine. Only the sandboxes run elsewhere, on Fly. local/compose.yaml keeps those here too.
 #   GitHub -> tunnel -> edge (Worker, Queue, Durable Object) <-> garmrr -> Fly Sprites
 services:
   edge:
@@ -48,11 +48,12 @@ services:
       PUBLISH: ${PUBLISH:-false}
       REPO_TOOLS: "true"
       EXECUTION_BACKEND: sprites
-      SPRITES_TOKEN: ${SPRITES_TOKEN:?required}
+      SPRITES_TOKEN: ${SPRITES_TOKEN:-}
       REVIEW_WORKERS: ${REVIEW_WORKERS:-1}
       GARMRR_RUN_CONFIG: /etc/garmrr-runs.yaml
       REVIEW_MODEL: ${REVIEW_MODEL:-}
       SESSION_DIR: /data/sessions
+      SYMPHONY_HOME: /data/symphony
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
       LANGFUSE_CAPTURE_CONTENT: ${LANGFUSE_CAPTURE_CONTENT:-}

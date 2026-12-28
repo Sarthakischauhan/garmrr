@@ -1,0 +1,10 @@
+# The run policy of a local server. What is left out keeps the default of src/garmrr/agent/runs.yaml.
+defaults:
+  provider: grok
+  model: grok-4.7
+  reasoning_effort: low
+worker:
+  review_seconds: 900
+sandbox:
+  image: garmrr-sandbox  # In Docker, which has no network
+  hosts: [pypi.org, files.pythonhosted.org, registry.npmjs.org]  # On Fly

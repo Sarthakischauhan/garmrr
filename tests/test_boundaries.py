@@ -119,7 +119,7 @@ class Boundaries(unittest.TestCase):
         tracked = subprocess.run(["git", "ls-files"], cwd=SRC.parent, capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual({p for p in (name.split("/")[0] for name in tracked) if not p.startswith(".")}, {
             "README.md", "AGENTS.md", "LICENSE", "Dockerfile", "compose.yaml", "render.yaml", "pyproject.toml", "uv.lock",
-            "assets", "docs", "evals", "site", "src", "tests"})
+            "assets", "docs", "evals", "local", "site", "src", "tests"})
         parts = {name.split("/")[1] for name in tracked if name.startswith("src/")} - {"README.md"}
         self.assertEqual(parts, {"garmrr", "worker", "web"})
         for part in parts:
