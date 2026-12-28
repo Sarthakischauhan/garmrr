@@ -1,6 +1,7 @@
 """One Fly Sprite per pull request: clone the commits, then run what the agent wants.
 
-PR code can use sudo in there, so nothing it touched is trusted. Code that garmrr quotes is read from GitHub instead.
+PR code can use sudo in there, so nothing it touched is trusted. Code that garmrr quotes is read from GitHub instead. After the
+clone it can only download, and only from the hosts in runs.yaml. Without any it has no network.
 """
 
 import asyncio
@@ -30,7 +31,7 @@ class Sandbox:
         self.source = dict(url=f"https://github.com/{repository}.git", base=base, head=head,
                            exclude=list(exclude), paths=list(paths))
         self.limits, self.token, self.read = limits, token, read
-        self.texts = {}
+        self.hosts, self.texts = limits.hosts, {}
         self.stack = AsyncExitStack()
         self.lock = asyncio.Lock()
         self.sprite = None
@@ -81,7 +82,7 @@ class Sandbox:
                 await sprite.write(HOME + "/git-auth", (
                     f'[http "https://github.com/"]\n\textraheader = Authorization: Basic {basic}\n').encode())
             await sprite.run("python3", "-I", HOME + "/guest.py", timeout=CLONE_SECONDS)
-        await sprite.allow_network()
+        await sprite.allow_network(*self.hosts, methods=["GET", "HEAD"])
         self.ready = True
 
     async def bash(self, command):
@@ -90,7 +91,8 @@ class Sandbox:
             if len(command.encode()) > ARGUMENT:
                 await self.sprite.write(HOME + "/command", command.encode())
                 command = f". {HOME}/command"
-            return await self.sprite.run(*bounded(command, seconds), timeout=seconds + 4, cwd=HOME + "/review/head")
+            command = bounded(command, seconds, bool(self.hosts))
+            return await self.sprite.run(*command, timeout=seconds + 4, cwd=HOME + "/review/head")
 
 
 async def cleanup():

@@ -43,7 +43,8 @@ def names(data, field):
     return tuple(dict.fromkeys(listed))
 
 
-def parse(name, text):
+def parse(name, text, base=None):
+    """Read a profile. What it leaves out comes from base, the built-in profile that it changes."""
     try:
         data = yaml.safe_load(text)
     except (yaml.YAMLError, RecursionError):
@@ -56,6 +57,8 @@ def parse(name, text):
         raise ValueError(f"it has {'an unknown field' if len(unknown) == 1 else 'unknown fields'}")
     if data.get("name", name) != name:
         raise ValueError("its name must match the file name")
+    if base:
+        data = {k: list(v) if isinstance(v, tuple) else v for k, v in vars(base).items()} | data
     words = {key: data.get(key) or "" for key in ("instructions", "description", "model")}
     if not all(isinstance(value, str) for value in words.values()):
         raise ValueError("instructions, description and model must be text")

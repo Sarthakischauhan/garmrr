@@ -6,8 +6,8 @@ SPENT = "error: budget exhausted. Finish with the evidence you have."
 
 
 class Bash:
-    def __init__(self, shell, seconds, max_calls=None, max_bytes=None):
-        self.shell, self.seconds, self.calls, self.bytes = shell, seconds, max_calls, max_bytes
+    def __init__(self, shell, seconds, max_calls=None, max_bytes=None, hosts=()):
+        self.shell, self.seconds, self.calls, self.bytes, self.hosts = shell, seconds, max_calls, max_bytes, hosts
 
     async def bash(self, command=None):
         if not isinstance(command, str) or not command.strip():
@@ -28,11 +28,13 @@ class Bash:
         return output
 
     def tool(self):
+        network = (f"It can download from {', '.join(self.hosts)} and nowhere else, so install what a test needs"
+                   if self.hosts else "There is no network, so nothing can be installed")
         return Tool(self.bash, name="bash", description=(
             "Run a command in the checkout of the pull request. The base branch is in ../base, so "
             "`diff -u ../base/src/app.py src/app.py` compares a file. ../history.json has recent commits to the changed files. "
-            "Read, search, run tests, change code to try an idea: it is a private copy. There is no network, so nothing can be "
-            "installed. Each command starts "
+            "Read, search, run tests, change code to try an idea: it is a private copy. "
+            f"{network}. Each command starts "
             f"in the checkout again and stops after {self.seconds} seconds. Long output loses its middle, so read the "
             "lines you need, for example with `grep -n` and `sed -n 40,90p`."
         ), parameters={"type": "object", "required": ["command"], "properties": {

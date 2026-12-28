@@ -25,7 +25,7 @@ Each run starts with a message that names its commit and leaves out the title, d
 
 Set `REPO_TOOLS=true` to let the reviewer look beyond the patch. How it does that depends on `EXECUTION_BACKEND`.
 
-**With a sandbox** (`sprites` or `docker`) it gets `bash` in a checkout of the pull request, with the base branch in `../base` and recent commits to the changed files in `../history.json`. It can search, run tests and edit the code to try an idea. There is no network and there are no credentials. A Sprite clones the code itself. For Docker, garmrr downloads both commits and copies them in.
+**With a sandbox** (`sprites` or `docker`) it gets `bash` in a checkout of the pull request, with the base branch in `../base` and recent commits to the changed files in `../history.json`. It can search, run tests and edit the code to try an idea. There are no credentials and no network, except [downloads](usage.md#downloads) in a Sprite if the run policy lists hosts. A Sprite clones the code itself. For Docker, garmrr downloads both commits and copies them in.
 
 **Without one** (`snapshot`) it gets `read_file`, `search_code` and `git_history` over the downloaded commits, and runs nothing. Absolute paths, `..` and symlinks are refused, and files over 1 MB or binary files are skipped. Each result is at most 32,000 bytes. Snapshots are capped at 20,000 files and 300 MB, and garmrr keeps up to 30 per repository.
 
@@ -35,7 +35,7 @@ Either way:
 - `spawn_agent` and `message_agent` are Symphony's own subagents. The reviewer briefs a helper on anything it likes, with or without a [profile](usage.md#profiles), waits for it or carries on, and can write to it again. A helper has its own context and the same tools, except `finish` and these two. It gets half of the time that is left, and none outlives the review. The reviewer decides whether to ask, up to six times (`subagents`).
 - `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `finish`.
 - `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
-- `mcp` asks an [outside service](usage.md#outside-services) that the run policy lists and the profile names. garmrr makes the call, so the sandbox still has no network and the agent never sees the key.
+- `mcp` asks an [outside service](usage.md#outside-services) that the run policy lists and the profile names. garmrr makes the call, so the sandbox needs no network for it and the agent never sees the key.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
 - Quotes are checked against GitHub or the snapshot, never against the sandbox, so nothing that ran there can change them.
 - If the code cannot be prepared, the review falls back to the patches and the details say so.
@@ -50,7 +50,7 @@ The Worker also serves the [review queue](queue.md). It is on the Worker because
 - Whether something is a bug is up to the model. No second check runs before a comment is posted, so read a finding before you act on it. Bugs caused by deleted code are posted on the removed line.
 - Everything people write goes through the same queue. The Worker marks it as a `question` (it mentions garmrr) or a `comment` (a reply in a thread). If garmrr is already working on that pull request it is a `steer`: the running job reads it from GitHub and passes it to Symphony's inbox, and the agent gets it at its next turn. The message stays in the queue until the comment is answered. If the agent never saw it, it becomes the next job, so nothing is lost.
 - Each event gets three attempts, then garmrr comments that it gave up. If the model account is out of quota, it gives up after one. A new command allows another. SQLite keeps finished commits, the last reviewed commit per PR and answered comments. Base-only changes do not trigger review.
-- `src/garmrr/agent/skills/write-review/SKILL.md` tells the agent how to choose the form of a review. `agent/models/markdown.py` keeps it from linking, mentioning or embedding anything.
+- `src/garmrr/agent/prompts/agent.md` holds the rules every review follows. Who reviews is a profile, how to do a special job is a skill, and neither can change the rules. `agent/models/markdown.py` keeps it from linking, mentioning or embedding anything.
 - garmrr checks the head again before posting. A clean report only describes the reviewed scope. Excluded-only changes are silent.
 
 ## Run policy
@@ -69,7 +69,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 | `garmrr send <PR link>` | Send a signed event to a local edge, as GitHub would |
 | `garmrr trace-check` | Send a test trace to Langfuse |
 | `garmrr review --local --base main` | Send tracked changes relative to main for a patch review without GitHub writes |
-| `garmrr sandbox-check` | Try clone and network block on real Fly Sprites |
+| `garmrr sandbox-check` | Try the clone, the network block and the hosts in `sandbox.hosts` on a real Fly Sprite |
 | `garmrr replay REVIEW_ID` | Inspect a stored report, including sessions, without rerunning a model |
 | `garmrr eval --help` | Replay labeled cases from a checkout |
 | `garmrr serve` | Start garmrr on port 8080 |

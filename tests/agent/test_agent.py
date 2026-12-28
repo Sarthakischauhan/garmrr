@@ -10,7 +10,6 @@ from unittest.mock import patch
 from evals.replay import write_tree
 from garmrr.agent.codebase import NO_CONTEXT, local
 from garmrr.agent.models.diff import changes, edits, patch_lines, shown_fix
-from garmrr.agent.prompts import AGENT
 from garmrr.agent.session import review_files
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.bash import Bash
@@ -73,7 +72,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_comments_are_handed_in_with_the_review(self):
         async def script(call):
-            self.assertEqual(self.names, ["bash", "codemode", "read_diff", "finish"])
+            self.assertEqual(self.names, ["bash", "codemode", "skill", "read_diff", "finish"])
             self.assertIn("report.py", await call("bash", command="grep -rn 'total(' ."))
             self.assertEqual(await call("finish", **DONE, comments=[dict(FINDING, start_line=2, suggestion="")]), "accepted")
 
@@ -233,10 +232,17 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         asyncio.run(ending.finish(checked=["Empty input: fine"]))
         self.assertEqual(ending.review, "Adds x.\n\n**Checked**\n\n- Empty input: fine")
 
-    def test_the_skill_reaches_the_agent_without_its_header(self):
-        self.assertIn("You decide what this review looks like", AGENT)
-        self.assertNotIn("name: write-review", AGENT)
-        self.assertIn("nobody has settled", AGENT)
+    async def test_the_lead_opens_a_skill_only_when_it_needs_it(self):
+        async def script(call):
+            opened = await next(t for t in self.tools if t.name == "skill").func(name="security-audit")
+            self.assertIn("These are places to look", opened)
+
+        await self.run_agent(script)
+        self.assertNotIn("places to look", self.system)
+
+    async def test_the_shell_says_what_it_can_download(self):
+        for hosts, said in (((), "There is no network"), (("pypi.org",), "download from pypi.org and nowhere else")):
+            self.assertIn(said, Bash(None, 60, hosts=hosts).tool().description)
 
     async def test_real_symphony_loop_drives_the_tools(self):
         from core_ai import ModelRegistry
@@ -288,7 +294,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unavailable_sandbox_falls_back_to_the_diff(self):
         async def script(call):
-            self.assertEqual(self.names, ["codemode", "read_diff", "finish"])
+            self.assertEqual(self.names, ["codemode", "skill", "read_diff", "finish"])
 
         with patch.object(fly, "create_sprite", side_effect=RuntimeError("no sprite")):
             async with fly.Sandbox(SandboxLimits(), "o/r", "a" * 40, "b" * 40) as box:
