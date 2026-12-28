@@ -20,7 +20,8 @@ SAME_MAKER = {"gemini": "google", "grok": "xai", "x-ai": "xai"}
 DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
-ANSWER, QUOTE = 4000, 500
+ANSWER, QUOTE = 50_000, 500  # GitHub takes 65,536 characters. The rest is for the quoted question and for escaping.
+CUT = "The rest did not fit in a comment. Ask for a smaller part of it."
 GAVE_UP = "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it."
 
 BLOCKED = "Fix the high findings before merging."
@@ -58,11 +59,21 @@ def failure(kind, reason):
     return f"## 🐾 Garmr couldn't {what}\n\n{why}"
 
 
+def fitted(text):
+    """A reply that is too long ends after a whole line, with its code block closed."""
+    if len(text) <= ANSWER:
+        return text
+    kept = text[:ANSWER - 200].rpartition("\n")[0] or text[:ANSWER - 200]
+    open_block = sum(row.startswith("```") for row in kept.splitlines()) % 2
+    return kept + "\n```" * open_block + "\n\n" + CUT
+
+
 def reply(text):
+    text = fitted(text)
     try:
         return prose(text, ANSWER)
     except ValueError:
-        rows = (guard(row).replace("~~~", "\\~~~") for row in redact(text)[:ANSWER].strip().splitlines())
+        rows = (guard(row).replace("~~~", "\\~~~") for row in redact(text).strip().splitlines())
         return "\n".join(rows) or "I have no answer to this one."
 
 
