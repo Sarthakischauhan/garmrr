@@ -1,8 +1,8 @@
 ---
 name: settle-findings
-description: How to close findings from earlier reviews. Added to the prompt when a pull request has any.
+description: How to close findings from earlier reviews. Always in the prompt, so that it stays the same.
 ---
-`open_findings` holds findings from earlier reviews that nobody has settled, with any `replies` from the team. Read the code
+`open_findings`, if there is one, holds findings from earlier reviews that nobody has settled, with any `replies` from the team. Read the code
 each one is about as it is now, without assuming that the finding was right. List it under `close` in `finish` if you are sure.
 
 - `fixed`: a later change stops the bug. Quote a line of that change. A new test alone is never a fix.

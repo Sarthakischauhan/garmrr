@@ -748,10 +748,11 @@ class InstantE2ERegressionTests(unittest.TestCase):
         self.assertEqual((self.platform.diff_comments, self.platform.reviews, len(self.replies())), ([], [], 1))
 
     def test_e2e_drafts_and_closed_pull_requests_get_answers_only(self):
-        tools_seen = []
+        said = []
 
         async def agent(model, system, data, tools, limits):
-            tools_seen.append({t.name for t in tools})
+            self.assertTrue(data["only_reply"])
+            said.append(await next(t for t in tools if t.name == "finish").execute(sink=None, args={"review": "Fine."}))
             return {"output_text": "Yes.", "tool_calls": [], "usage": {}}
 
         self.platform.pr["draft"] = True
@@ -759,8 +760,8 @@ class InstantE2ERegressionTests(unittest.TestCase):
         self.platform.pr.update(draft=False, state="closed")
         self.ask("@garmrr why did we do this?", "ask-2", agent)
         self.assertEqual(len(self.replies()), 2)
-        for tools in tools_seen:
-            self.assertFalse(tools & {"finish"})
+        self.assertEqual(["only reply" in refused for refused in said], [True, True])
+        self.assertEqual(self.platform.reviews, [])
 
     def test_e2e_multi_turn_thread_reply_preserves_reviewer_role(self):
         finding = self.platform.add_finding_comment(
@@ -807,16 +808,11 @@ class InstantE2ERegressionTests(unittest.TestCase):
             self.deliver_until_done(*second, "steer-2")
         return turns
 
-    def test_e2e_the_next_run_gets_the_history_of_the_session_after_a_restart(self):
-        seen, sha = [], "d" * 40
-        steps = [
-            [("bash", dict(command="cat cart.py")), ("read_diff", dict(path="cart.py"))],
-            [("finish", dict(review="Averages a cart.", checked=["Callers of `total`: all pass a list"]))],
-            "Averages a cart.", "Nothing new."]
-
+    def scripted(self, steps, seen):
+        """Symphony's own loop with a model that follows steps: a reply, or a list of tool calls."""
         class Provider:
             async def stream(self, model, messages, tools=None, **options):
-                seen.append([*messages])
+                seen.append(([*messages], json.dumps(tools)))
                 step = steps[min(len(seen), len(steps)) - 1]
                 if isinstance(step, str):
                     yield StreamEvent(type="text_delta", delta=step)
@@ -831,7 +827,40 @@ class InstantE2ERegressionTests(unittest.TestCase):
 
         registry = ModelRegistry()
         registry.register("openai", Provider())
-        with patch("core_ai.build_default_registry", return_value=registry):
+        return patch("core_ai.build_default_registry", return_value=registry)
+
+    def test_e2e_every_run_of_a_session_starts_with_the_same_request(self):
+        seen, sha = [], "d" * 40
+        bug = dict(path="cart.py", line=2, severity="high", title="Crashes when empty", explanation="len is 0.")
+        steps = [[("finish", dict(review="Averages a cart.", checked=["Empty cart: crashes"], comments=[bug]))], "Averages a cart.",
+                 "Yes.", [("finish", dict(review="Averages a cart.", checked=["Empty cart: crashes"]))], "Still averages.", "It is closed."]
+        with self.scripted(steps, seen):
+            self.deliver_until_done("pull_request", self.pr_payload("opened"), "same-1")
+            self.platform.add_issue_comment("alice", "@garmrr is it safe?")
+            self.deliver_until_done(*self.payload_for("@garmrr is it safe?"), "same-2")
+            first, self.platform.pr["head"] = self.platform.pr["head"]["sha"], {"sha": sha}
+            changed = [{"filename": "cart.py", "status": "modified", "changes": 1, "patch": "@@ -1,2 +1,2 @@\n def total(items):\n-    x\n+    y"}]
+            self.platform.files_by_sha[sha] = self.platform.compare_files[first, sha] = changed
+            self.deliver_until_done("pull_request", self.pr_payload("synchronize", sha), "same-3")
+            self.platform.pr["state"] = "closed"
+            self.platform.add_issue_comment("alice", "@garmrr why did we close it?")
+            self.deliver_until_done(*self.payload_for("@garmrr why did we close it?"), "same-4")
+        self.assertEqual(len(seen), 6)
+        self.assertEqual(len({tools for _, tools in seen}), 1)
+        for (before, _), (after, _) in zip(seen, seen[1:]):
+            self.assertEqual(after[:len(before)], before)
+        told = [json.loads(m.content) for m in seen[-1][0] if m.role == "user"]
+        self.assertEqual(["rules" in data for data in told], [True, False, False, False])
+        self.assertEqual([len(data.get("open_findings", ())) for data in told], [0, 0, 1, 1])
+        self.assertTrue(told[-1]["only_reply"])
+
+    def test_e2e_the_next_run_gets_the_history_of_the_session_after_a_restart(self):
+        seen, sha = [], "d" * 40
+        steps = [
+            [("bash", dict(command="cat cart.py")), ("read_diff", dict(path="cart.py"))],
+            [("finish", dict(review="Averages a cart.", checked=["Callers of `total`: all pass a list"]))],
+            "Averages a cart.", "Nothing new."]
+        with self.scripted(steps, seen):
             self.deliver_until_done("pull_request", self.pr_payload("opened"), "wake-1")
             first = self.platform.pr["head"]["sha"]
             self.assertEqual(len(seen), 3)
@@ -840,8 +869,8 @@ class InstantE2ERegressionTests(unittest.TestCase):
             self.platform.add_issue_comment("alice", "@garmrr can a queued review run on later commits?")
             self.deliver_until_done("pull_request", self.pr_payload("synchronize", sha), "wake-2")
         self.assertEqual(len(seen), 4)
-        *history, said, new = seen[3]
-        self.assertEqual(history, seen[2])
+        *history, said, new = seen[3][0]
+        self.assertEqual(history, seen[2][0])
         self.assertEqual((json.loads(history[1].content)["commit"], said.content), (first, "Averages a cart."))
         told = json.loads(new.content)
         self.assertEqual((told["commit"], told["review"], told["ask"]["request"]),

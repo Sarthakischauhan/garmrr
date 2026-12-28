@@ -14,13 +14,13 @@ from garmrr.agent.addons.steering import Steering
 from garmrr.agent.addons.subagents import Subagents
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.addons.watchdog import Watchdog
-from garmrr.agent.history import Compactor, History
+from garmrr.agent.history import Compactor, History, news
 from garmrr.agent.models.comment import rank, summarize
 from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
 from garmrr.agent.models.usage import input_use
 from garmrr.agent.profiles import BUNDLED, LEAD
-from garmrr.agent.prompts import AGENT, SETTLE
+from garmrr.agent.prompts import AGENT
 from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
@@ -60,7 +60,8 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
         windows[name] = size  # Symphony does not know the models of a gateway, such as vercel:openai/gpt-5.4-mini.
     started, trace = monotonic(), Trace()
     with span("garmrr.session", "agent", model=model, effort=effort or "default") as session:
-        text = json.dumps(data, ensure_ascii=False)
+        whole = json.dumps(data, ensure_ascii=False)
+        text = json.dumps(news(data, await history.load_conversation(session_id=history.id)), ensure_ascii=False)
         if len(json.dumps(text)) > SHARED_CHARS:
             annotate(session, input=data)
         async with aclosing(core_ai.build_default_registry()) as registry:
@@ -70,7 +71,7 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
                 reasoning_effort=effort,
                 system_prompt=prompt,
                 tools=list(tools),
-                addons=[trace, Refusals(), CompactionAddon(Compactor(text)), Watchdog(config.model_call_seconds),
+                addons=[trace, Refusals(), CompactionAddon(Compactor(text, whole)), Watchdog(config.model_call_seconds),
                         PersistenceAddon(history), *addons],
                 config=HarnessConfig(**(config.limits() if limits is None else limits), context_limits=windows),
                 session_id=history.id,
@@ -112,17 +113,19 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, history=
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
         team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
+    data["longest_review"] = LONGEST if pr.get("so_far") else room(len(anchors))
+    if not reviewable:
+        data["only_reply"] = True
     ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
-                    LONGEST if pr.get("so_far") else room(len(anchors)), pr.get("min_severity") == "high",
-                    data["review"])
+                    data["longest_review"], pr.get("min_severity") == "high", data["review"], reviewable)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
-             *kit(lead), diff.tool(), *([ending.tool()] if reviewable else [])]
+             *kit(lead), diff.tool(), ending.tool()]
     steering = Steering(listen) if listen else None
     try:
         record = await run(
-            model, AGENT + SETTLE * bool(ending.open), data, tools, limits, outcome=lambda: dict(
+            model, AGENT, data, tools, limits, outcome=lambda: dict(
                 comments=ending.comments, finished=ending.done,
                 review=ending.review,
                 labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],

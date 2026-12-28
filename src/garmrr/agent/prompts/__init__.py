@@ -7,7 +7,7 @@ def load(name):
     return files(__package__).joinpath(name + ".md").read_text(encoding="utf-8").strip()
 
 
-AGENT = load("agent") + "\n\n# Writing the review\n\n" + BUNDLED["write-review"].text
-SETTLE = "\n\n# Earlier findings\n\n" + BUNDLED["settle-findings"].text
+AGENT = load("agent") + "\n\n# Writing the review\n\n" + BUNDLED["write-review"].text + (
+    "\n\n# Earlier findings\n\n" + BUNDLED["settle-findings"].text)
 HELPER = load("helper")
 HEARD = load("heard")
