@@ -85,6 +85,10 @@ Your webhook URL is that address plus `/webhook`. It changes whenever the tunnel
 
 The queue lives in memory, so events still waiting are lost when `edge` restarts. Comment `/garmrr` to run them again. Leases and finished events are kept in a volume. Do not run this and Render for the same GitHub App at once, because the app has only one webhook URL.
 
+### Without Fly
+
+`make` [switches](../local/README.md) between sandboxes on Fly and in your own Docker, and tries one pull request without posting.
+
 ## 4. Connect the webhook
 
 In the app settings set **Webhook URL** to the address from step 3 and save. Under **Advanced**, the ping delivery should show `204`.

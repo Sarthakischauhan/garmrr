@@ -1,5 +1,5 @@
 #!/bin/bash
-# Volumes mount as root, so fix their owner and then drop privileges.
+# Volumes mount as root, so fix their owner and then drop privileges. DOCKER_GROUP is the group that may use Docker's socket.
 set -eu
 for path in "$(dirname "$STATE_DB")" "$SNAPSHOT_ROOT" ${SESSION_DIR:-}; do
   mkdir -p "$path"
@@ -11,4 +11,6 @@ if [ -z "${APP_PRIVATE_KEY:-}" ] && [ -f "${APP_PRIVATE_KEY_PATH:-}" ]; then
 fi
 HOME=$(dirname "$STATE_DB")
 export HOME
-exec setpriv --reuid=10001 --regid=10001 --clear-groups garmrr serve
+groups=--clear-groups
+[ -z "${DOCKER_GROUP:-}" ] || groups=--groups=$DOCKER_GROUP
+exec setpriv --reuid=10001 --regid=10001 "$groups" garmrr "${@:-serve}"
