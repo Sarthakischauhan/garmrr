@@ -114,8 +114,14 @@ class PresentationTests(unittest.TestCase):
         head, _, end = shown.rpartition("\n```\n\n")
         self.assertEqual(end, presentation.CUT)
         self.assertIn(head.splitlines()[-1], rows)
-        self.assertLess(len(shown), 65_536 - 5000)
-        self.assertLessEqual(len(presentation.reply("x" * 200_000)), presentation.ANSWER)
+        self.assertGreater(len(shown), 40_000)
+
+    def test_a_posted_answer_fits_in_a_comment_after_escaping(self):
+        for answer in ("<" * 49_800, "<b> & @dev\n" * 5000, "x" * 200_000, "```\n" + "<" * 60_000, "~~~\n" * 12_000):
+            with self.subTest(answer[:12]):
+                body = presentation.said([1, 2, 3], ["<" * 4000] * 3, answer)
+                self.assertLess(len(body), 65_536)
+                self.assertTrue(body.endswith(presentation.CUT))
 
     def test_tricks_are_commands(self):
         def said(word):
