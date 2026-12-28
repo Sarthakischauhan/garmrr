@@ -24,7 +24,8 @@ def address():
         except (httpx.TransportError, ValueError, KeyError):
             pass
         time.sleep(1)
-    raise SystemExit(f"Cloudflare gave the address {host}, but it does not work. GitHub was not changed. Try again later"
+    raise SystemExit(f"Cloudflare gave the address {host}, but it does not work yet. GitHub was not changed. "
+                     "A new address can take many minutes, so leave the tunnel running and try again"
                      if host else "The tunnel did not start. See: docker compose logs tunnel")
 
 
