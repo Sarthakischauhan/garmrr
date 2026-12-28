@@ -126,9 +126,9 @@ class ConversationTests(unittest.TestCase):
             "You are right, it calls `comments/<number>/replies`.": "You are right, it calls `comments/<number>/replies`.",
             "Ask @ann, see https://x.test or <b>this</b>": "Ask `@ann`, see `https://x.test` or &lt;b&gt;this&lt;/b&gt;",
             "Yes:\n\n```sh\nrun <file>\n```": "Yes:\n\n```sh\nrun <file>\n```",
-            "Not closed: @ann\n```\nx": "Not closed: `@ann`\n\\`\\`\\`\nx",
-            "Try:\n\n  ```suggestion\n  x\n  ```": "Try:\n\n  \\`\\`\\`suggestion\n  x\n  \\`\\`\\`",
-            "- ~~~suggestion\n  x\n  ~~~": "- \\~~~suggestion\n  x\n  \\~~~",
+            "Not closed: @ann\n```\nx": "Not closed: `@ann`\n```\nx\n```",
+            "Try:\n\n  ```suggestion\n  x\n  ```": "Try:\n\n```\nx\n```",
+            "- ~~~suggestion\n  x\n  ~~~": "```\nx\n```",
             "": "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it.",
         }.items():
             with self.subTest(answer):
