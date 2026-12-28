@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from garmrr.agent import agent
-from garmrr.agent.settings import Settings, policy
+from garmrr.agent.settings import policy
 
 
 class Cassettes:
@@ -16,21 +16,20 @@ class Cassettes:
 
     def path(self, request):
         text = json.dumps(dict(request, tools=sorted(request["tools"])), ensure_ascii=False, sort_keys=True)
-        return self.folder / f"{request['stage']}-{hashlib.sha256(text.encode()).hexdigest()[:24]}.json"
+        return self.folder / f"review-{hashlib.sha256(text.encode()).hexdigest()[:24]}.json"
 
-    async def __call__(self, model, prompt, data, tools=(), limits=None, stage="review", outcome=None, profile=None, addons=()):
-        used = Settings.load().stage_model(stage, model)
+    async def __call__(self, model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), memory=None):
         profiles = [profile, *(helper for addon in addons for helper in addon.profiles.values())]
-        path = self.path(dict(stage=stage, model=used, effort=policy().effort(stage),
+        path = self.path(dict(model=model, effort=policy().defaults.reasoning_effort,
                               system=prompt, profiles=repr(profiles), data=data, tools=[t.name for t in tools]))
         if self.mode == "replay":
-            record = dict(json.loads(path.read_text()), model=used)
+            record = dict(json.loads(path.read_text()), model=model)
         else:
-            record = await self.run(model, prompt, data, tools, limits, stage, outcome, profile, addons)
+            record = await self.run(model, prompt, data, tools, limits, outcome, profile, addons, memory)
         if self.mode == "record":
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(record, ensure_ascii=False, indent=1))
-        self.records.append(dict(record, stage=stage))
+        self.records.append(record)
         return record
 
 

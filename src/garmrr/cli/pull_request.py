@@ -42,7 +42,7 @@ async def review(link, publish=False, sandbox=None, model=None):
     if sandbox:
         os.environ["EXECUTION_BACKEND"] = sandbox
     if model:
-        os.environ.update(REVIEW_MODEL=model, REVIEW_MODEL_REVIEW=model)
+        os.environ["REVIEW_MODEL"] = model
     if os.getenv("EXECUTION_BACKEND") == "sprites" and not os.getenv("SPRITES_TOKEN"):
         raise SystemExit("Set SPRITES_TOKEN to use Fly Sprites")
     with tempfile.TemporaryDirectory(prefix="garmrr-") as folder:

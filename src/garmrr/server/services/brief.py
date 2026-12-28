@@ -1,9 +1,11 @@
-"""What the agent gets for one review: the files, what is known about the pull request, and the code to look at."""
+"""What the agent gets when it is woken: what is new, what it remembers, what is known about the pull request, and the code."""
 
 from contextlib import nullcontext
 
 from garmrr.agent.codebase import local
+from garmrr.agent.memory import Memory
 from garmrr.agent.session import file_rules
+from garmrr.agent.settings import Settings as AgentSettings
 from garmrr.agent.settings import policy
 from garmrr.sandbox import docker, fly
 from garmrr.server.adapters.github.content import guidance
@@ -15,19 +17,26 @@ from garmrr.server.services.feedback import learn, still_open
 from garmrr.server.settings import Settings
 
 
-def incremental(target, files, since, full):
+def incremental(target, files, since, full, complete=()):
     since = target.store.last_sha(target.scope) or since
     if full or not since:
         return files, None
+    if since == target.sha and since in complete and not target.commits:
+        return [], since
     names = target.pull.changed_since(since, target.sha)
     return (files, None) if names is None else ([f for f in files if f["filename"] in names], since)
 
 
-def agent_input(target, config, review_id, files, since):
+def remembered(target):
+    folder = AgentSettings.load().session_dir
+    return Memory(folder, target.scope, target.sha, policy().worker.memory_chars) if folder and target.publish else None
+
+
+def agent_input(target, config, review_id, files, since, known=()):
     pull = target.pull
     pr = dict(target.pr, review_id=review_id, min_severity=config.get("min_severity", "medium"),
-              exclude=config.get("exclude", []), open_findings=[], focus=target.focus,
-              rules=file_rules(config, files), ask=target.ask and target.ask.data,
+              exclude=config.get("exclude", []), open_findings=[], review=target.commits, reviewed_files=[*known],
+              rules=file_rules(config, files or known), ask=target.ask and target.ask.data,
               so_far=presentation.about(target.shown) if since or target.ask else None)
     if not since:
         pr["available_labels"] = pull.available_labels(config.get("labels"), pr.get("labels") or ())

@@ -1,4 +1,4 @@
-"""Decide whether a pull request needs a review, before spending anything on one."""
+"""Wake the agent of a pull request, and decide what for before spending anything on it."""
 
 from contextlib import nullcontext
 from dataclasses import replace
@@ -11,10 +11,10 @@ from garmrr.server.adapters.github.auth import GitHubError, allowed, clone_token
 from garmrr.server.adapters.github.content import load_config
 from garmrr.server.adapters.github.pull_request import PullRequest, mine
 from garmrr.server.models import presentation
-from garmrr.server.models.commands import TRUSTED, accepted, commands, helped, questions, review_markers
+from garmrr.server.models.commands import TRUSTED, accepted, commands, helped, review_markers
 from garmrr.server.models.job import Job
 from garmrr.server.repositories.reviews import Reviews
-from garmrr.server.services import conversation, overview, review
+from garmrr.server.services import brief, conversation, overview, review
 from garmrr.server.services.conversation import acknowledge, finish
 from garmrr.server.services.target import Target
 from garmrr.server.settings import Settings
@@ -28,20 +28,18 @@ async def handle(db, job, transport=None):
     with installation_client(installation, transport) as api:
         pull = PullRequest(api, repo, number)
         pr = pull.fetch()
+        commits = kind == "review"
         lease = coordinator.active.get()
         if lease and lease.sha:
             if lease.sha != pr["head"]["sha"]:
                 return
-            if kind == "review":
+            if commits:
                 lease.current = partial(pull.is_current, lease.sha)
         if lease:
             lease.fields["sha"] = pr["head"]["sha"]
-        if kind == "review":
-            await process(pull, store, pr, publish, token=partial(clone_token, installation, repo, transport))
-            return
-        if job.talks:
-            await chat(pull, store, pr, publish, token=partial(clone_token, installation, repo, transport))
-        if publish:
+        if commits or job.talks:
+            await wake(pull, store, pr, publish, partial(clone_token, installation, repo, transport), commits)
+        if publish and not commits:
             try:
                 await overview.recount(pull, pr)
             except (GitHubError, RuntimeError) as error:
@@ -50,20 +48,33 @@ async def handle(db, job, transport=None):
                 print(pull.path, "not recounted after a reply", type(error).__name__, flush=True)
 
 
-async def chat(pull, store, pr, publish, token=nullcontext):
+async def wake(pull, store, pr, publish, token=nullcontext, commits=True):
+    """Give the agent what waits for it: commits to review if `commits`, and what people said, one conversation at a time."""
+    if commits:
+        reviews = await own_reviews(pull, pr["head"]["sha"]) if publish else []
+        commits = not pr["draft"]
+    else:
+        reviews = mine(pull.reviews())
     comments = pull.conversation()
-    said = comments + pull.diff_comments()
-    request, *_ = commands(said)
-    config, failed = load_config(pull.api, pull.root, pr["base"]["sha"]), None
-    for ask in conversation.waiting(comments, said, store):
+    said = comments + (replies(pull) if commits else pull.diff_comments())
+    shown, orders = overview.latest(mine(comments)), accepted(said) if commits else []
+    if publish:
+        acknowledge(pull, orders)
+    markers = review_markers(bodies([*reviews, *([shown] if shown else [])])) if publish else []
+    target = Target(pull, store, pr, publish, token, commands(said)[0], reviews, shown, commits=False)
+    config, since = load_config(pull.api, pull.root, target.base), markers[-1][0] if markers else None
+    outdated, failed = False, None
+    waits = conversation.waiting(comments, said, store)
+    if commits and (due := plan(target, config, said, markers)):
+        ask = conversation.instructed(said, {request for _, request in markers}, store) or (waits.pop(0) if waits else None)
+        status = await perform(replace(target, commits=True, ask=ask), config, since, full=due == "full")
+        outdated = status == "stale"
+    for ask in waits:
         if all(store.is_answered(c["id"]) for c in ask.comments):
             continue
-        if publish:
-            acknowledge(pull, ask.comments)
         try:
             shown = overview.latest(mine(pull.conversation()))
-            target = Target(pull, store, pr, publish, token, request, mine(pull.reviews()), shown, ask=ask)
-            await perform(target, config)
+            await perform(replace(target, overview=shown, ask=ask), config, since)
         except OutOfQuota:
             raise
         except Exception as error:
@@ -71,54 +82,35 @@ async def chat(pull, store, pr, publish, token=nullcontext):
             failed = failed or error
     if failed:
         raise failed
-
-
-async def process(pull, store, pr, publish, token=nullcontext):
-    reviews = await own_reviews(pull, pr["head"]["sha"]) if publish else []
-    if pr["draft"]:
-        return
-    comments = pull.conversation()
-    said = comments + replies(pull)
-    orders = accepted(said)
-    if publish:
-        acknowledge(pull, orders)
-    outdated = await consider(pull, store, pr, publish, token, reviews, comments, said)
     if publish and not outdated:
         finish(pull, orders)
 
 
-async def consider(pull, store, pr, publish, token, reviews, comments, said):
-    request, full, paused, helps = commands(said)
-    markers, shown = [], None
-    if publish:
-        ours = mine(comments)
-        help_reply(pull, store, set(helps) - helped(bodies(ours)))
-        shown = overview.latest(ours)
-        markers = review_markers(bodies([*reviews, *([shown] if shown else [])]))
-    target = Target(pull, store, pr, publish, token, request, reviews, shown)
+def plan(target, config, said, markers):
+    """Whether these commits need a review, and if someone wants all of it."""
+    pull, store, (request, full, paused, helps) = target.pull, target.store, commands(said)
+    if target.publish:
+        help_reply(pull, store, set(helps) - helped(bodies(mine(said))))
     if store.is_done(target.key):
-        return
-    config = load_config(pull.api, pull.root, target.base)
-    served = store.is_done(target.run_id) or request in {r for _, r in markers}
-    fresh = request and not served
+        return None
+    fresh = request and not store.is_done(target.run_id) and request not in {r for _, r in markers}
     if (paused or not config.get("automatic", True)) and not fresh:
-        return
-    if pr.get("author_association") not in TRUSTED and not fresh:
+        return None
+    if target.pr.get("author_association") not in TRUSTED and not fresh:
         print(pull.path, "not reviewed: the author is outside the team. A collaborator can comment /garmrr", flush=True)
-        return
+        return None
     if (target.sha, request) in markers:
         store.mark_done(target.key)
-        return
-    if fresh:
-        target = replace(target, questions=questions(said, {r for _, r in markers}))
-    status = await perform(target, config, since=markers[-1][0] if markers else None, full=fresh and full)
-    return status == "stale"
+        return None
+    return "full" if fresh and full else "new"
 
 
-async def perform(target, config, since=None, full=False):
+async def perform(target, config, since, full=False):
     pull, pr, publish = target.pull, target.pr, target.publish
+    if publish and target.ask:
+        acknowledge(pull, target.ask.comments)
     listener = conversation.Listener(pull, target.store, publish, target.ask)
-    target = replace(target, listen=listener.listen)
+    target = replace(target, listen=listener.listen, memory=brief.remembered(target))
     with target.store.run(pull.path, target.sha) as record, tracing.span(
         "garmrr.pull_request", "chain", **tracing.pull_request(pull, pr, publish), review_id=record["id"]
     ) as observation:

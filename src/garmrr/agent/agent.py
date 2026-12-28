@@ -1,26 +1,25 @@
 """Put the model, prompt, tools and addons together and run the agent on Symphony."""
 
 import json
-import uuid
 from contextlib import aclosing
 from functools import partial
 from time import monotonic
 
 import core_ai
-from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLimitExceeded
+from core_harness import CompactionAddon, CoreHarness, HarnessConfig, HarnessLimitExceeded, PersistenceAddon
 
-from garmrr.agent.addons.journal import Journal
 from garmrr.agent.addons.refusals import Refusals
 from garmrr.agent.addons.steering import Steering
 from garmrr.agent.addons.subagents import Subagents
 from garmrr.agent.addons.trace import Trace
 from garmrr.agent.addons.watchdog import Watchdog
+from garmrr.agent.memory import Memory
 from garmrr.agent.models.comment import rank, summarize
 from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
 from garmrr.agent.models.usage import input_use
 from garmrr.agent.profiles import BUNDLED, LEAD
-from garmrr.agent.prompts import ASK, REVIEW, SETTLE
+from garmrr.agent.prompts import AGENT, SETTLE
 from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
@@ -38,9 +37,9 @@ class OutOfQuota(RuntimeError):
     pass
 
 
-def choose(stage, model, profile=None):
+def choose(model, profile=None):
     config = policy()
-    model, effort = Settings.load().stage_model(stage, model), config.effort(stage)
+    effort = config.defaults.reasoning_effort
     return (config.allowed(profile.model) or model, profile.effort or effort) if profile else (model, effort)
 
 
@@ -50,13 +49,14 @@ def equip(profile, skills):
     return [*([Skills(known).tool()] if known else []), *([Mcp(servers).tool()] if servers else [])]
 
 
-async def run(model, prompt, data, tools=(), limits=None, stage="review", outcome=None, profile=None, addons=()):
+async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), memory=None):
     config, settings = policy(), Settings.load()
-    model, effort = choose(stage, model, profile)
+    model, effort = choose(model, profile)
+    memory = memory or Memory(settings.session_dir)
     if profile:
         prompt = profile.introduce(prompt)
     started, trace = monotonic(), Trace()
-    with span("garmrr.session", "agent", stage=stage, model=model, effort=effort or "default") as session:
+    with span("garmrr.session", "agent", model=model, effort=effort or "default") as session:
         text = json.dumps(data, ensure_ascii=False)
         if len(json.dumps(text)) > SHARED_CHARS:
             annotate(session, input=data)
@@ -68,9 +68,9 @@ async def run(model, prompt, data, tools=(), limits=None, stage="review", outcom
                 system_prompt=prompt,
                 tools=list(tools),
                 addons=[trace, Refusals(), CompactionAddon(), Watchdog(config.model_call_seconds),
-                        Journal(settings.session_dir), *addons],
-                config=HarnessConfig(**(config.limits(stage) if limits is None else limits)),
-                session_id=uuid.uuid4().hex,
+                        PersistenceAddon(memory), *addons],
+                config=HarnessConfig(**(config.limits() if limits is None else limits)),
+                session_id=memory.id,
             )
             try:
                 result = await harness.run(text)
@@ -94,42 +94,40 @@ async def run(model, prompt, data, tools=(), limits=None, stage="review", outcom
     return dict(record, model=model)
 
 
-async def review(model, pr, files, codebase, seconds=None, found=None, listen=None):
-    budget, asked = policy(), pr.get("ask")
-    stage = "answer" if asked else "review"
-    reviewable = not asked or pr["state"] == "open" and not pr["draft"]
+async def review(model, pr, files, codebase, seconds=None, found=None, listen=None, memory=None):
+    budget, known = policy(), pr.get("reviewed_files", [])
+    reviewable = pr.get("state", "open") == "open" and not pr.get("draft")
     shown, rest = fitting(files, budget.worker.patch_chars)
     data, anchors = review_input(pr, shown, rest)
-    limits = budget.limits(stage)
-    diff = ReadDiff(files, rest, limits["tool_result_max_chars"])
+    limits = budget.limits()
+    diff = ReadDiff([*files, *known], rest, limits["tool_result_max_chars"])
     calls = limits.pop("max_tool_calls")
     if seconds is not None:
         limits["max_runtime_seconds"] = min(seconds, limits["max_runtime_seconds"] or seconds)
     profiles = pr.get("profiles") or BUNDLED
     lead, kit = profiles[LEAD], partial(equip, skills=pr.get("skills") or SKILLS)
     prover = Prover(codebase.shell) if codebase.shell else None
-    name, _ = choose(stage, model, lead)
+    name, _ = choose(model, lead)
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
-        team = Subagents([p for p in profiles.values() if p is not lead], files, kit, limits["max_runtime_seconds"])
+        team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
     reporter = Reporter(anchors, codebase.cite, prover, pr.get("prior", []), pr.get("min_severity"),
                         found and (lambda finding: found(dict(finding, model=name))), team.answers if team else {})
-    ending = Finish(codebase.cite, pr.get("available_labels") or (), pr.get("open_findings") or (), bool(pr.get("focus")),
-                    LONGEST if pr.get("so_far") else room(len(anchors)), reporter)
+    ending = Finish(codebase.cite, pr.get("available_labels") or (), pr.get("open_findings") or (),
+                    LONGEST if pr.get("so_far") else room(len(anchors)), reporter, memory is not None)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
              *kit(lead), diff.tool(), *([reporter.tool(), ending.tool()] if reviewable else [])]
-    prompt = "\n\n".join([*([ASK] if asked else []), *([REVIEW + SETTLE * bool(ending.open)] if reviewable else [])])
     steering = Steering(listen) if listen else None
     try:
         record = await run(
-            model, prompt, data, tools, limits, stage, outcome=lambda: dict(
+            model, AGENT + SETTLE * bool(ending.open), data, tools, limits, outcome=lambda: dict(
                 comments=reporter.comments, rejected=reporter.rejected,
                 unsettled=list(reporter.unsettled.values()), finished=ending.done,
-                proofs=len(prover.proofs) if prover else 0, review=ending.review, answer=ending.answer,
+                proofs=len(prover.proofs) if prover else 0, review=ending.review,
                 labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
-            ), profile=lead, addons=[addon for addon in (team, steering) if addon],
+            ), profile=lead, addons=[addon for addon in (team, steering) if addon], memory=memory,
         )
     finally:
         if steering:
@@ -143,8 +141,8 @@ async def review(model, pr, files, codebase, seconds=None, found=None, listen=No
                    usage=record.get("usage", {}), helpers=outcome.get("helpers") or [])
     stopped = record.get("stopped")
     summary = f"Stopped at {stopped} before finishing." if stopped else record["output_text"]
-    return dict(summary=summarize(summary), review=outcome.get("review"), answer=outcome.get("answer"),
-                reply=record["output_text"].strip() if asked or heard else None, heard=heard,
+    return dict(summary=summarize(summary), review=outcome.get("review"),
+                reply=record["output_text"].strip() if pr.get("ask") or heard else None, heard=heard,
                 labels=outcome.get("labels") or [],
                 stopped=stopped, comments=rank(outcome["comments"]), rejected=outcome["rejected"],
                 unsettled=outcome.get("unsettled") or [], finished=outcome.get("finished", True),

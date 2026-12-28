@@ -12,7 +12,7 @@ from evals.replay import write_tree
 from garmrr.agent.codebase import NO_CONTEXT, local
 from garmrr.agent.models.diff import changes, edits, patch_lines, shown_fix
 from garmrr.agent.models.proof import Fix, Proof, verdict
-from garmrr.agent.prompts import REVIEW, SETTLE
+from garmrr.agent.prompts import AGENT, SETTLE
 from garmrr.agent.session import review_files
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.bash import Bash
@@ -245,8 +245,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ending.review, "Adds x.\n\n**Checked**\n\n- Empty input: fine")
 
     def test_the_skill_reaches_the_agent_without_its_header(self):
-        self.assertIn("You decide what this review looks like", REVIEW)
-        self.assertNotIn("name: write-review", REVIEW)
+        self.assertIn("You decide what this review looks like", AGENT)
+        self.assertNotIn("name: write-review", AGENT)
         self.assertIn("nobody has settled", SETTLE)
 
     async def test_proves_and_reports_a_removed_check(self):
@@ -400,7 +400,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await call("report", **FINDING), "accepted")
 
         config = self.root / "runs.yaml"
-        config.write_text("stages: {review: {max_tool_calls: 1}}")
+        config.write_text("defaults: {max_tool_calls: 1}")
         with patch.dict(os.environ, GARMRR_RUN_CONFIG=str(config)):
             for shell in (True, False):
                 self.assertEqual(len((await self.run_agent(script, shell=shell))["comments"]), 1)
@@ -552,7 +552,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         lines = patch_lines(patches)
         self.assertEqual(lines["cart.py", "base", 3], "        return 0")
         self.assertEqual(lines["cart.py", "head", 2], HEAD["cart.py"].splitlines()[1])
-        self.assertIn("rejected_feedback", json.dumps(__import__("garmrr.agent.prompts", fromlist=["x"]).REVIEW))
+        self.assertIn("rejected_feedback", json.dumps(__import__("garmrr.agent.prompts", fromlist=["x"]).AGENT))
 
 
 if __name__ == "__main__":

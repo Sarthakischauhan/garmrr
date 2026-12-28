@@ -31,7 +31,7 @@ garmrr reacts with 👀 when it picks up a command and swaps it for 🎉 when it
 
 ## New commits
 
-Only files touched since the last reviewed commit are sent, and the details say `changed since <sha>`. After a force push, or if GitHub cannot compare the commits, the whole pull request is reviewed again. A finding that was already posted on a file is not repeated, even if the code has moved.
+The same agent wakes up and goes on from what it knew: what it reported, what it dropped and why, and what it traced. It gets the diffs of the files touched since the last reviewed commit and can open the others. The details say `changed since <sha>`. After a force push, or if GitHub cannot compare the commits, the whole pull request is reviewed again. A finding that was already posted on a file is not repeated, even if the code has moved.
 
 ## Ask it anything
 
@@ -45,7 +45,7 @@ Mention `@garmrr` anywhere in a comment, or reply to one of its findings. It wor
 | `@garmrr check the retries again` | Checks that part, posts any bug on its line and tells you how it went |
 | `@garmrr can you go over all of this again` | Reviews the whole pull request and updates the verdict |
 
-It is the same agent that reviews, with the same sandbox, helpers, profiles, skills and outside services. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still reports a bug that it comes across on an open pull request.
+It is the same agent that reviews, and it remembers its earlier work on the pull request for 30 days. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still reports a bug that it comes across on an open pull request.
 
 - You can add to a request or correct it while garmrr works, also during an automatic review. It takes that into account from its next step, and answers everything in one reply. A question in another thread waits for its own turn.
 - It reads the last 12 comments by the team and itself, so "that" and "why?" work.

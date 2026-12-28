@@ -1,4 +1,7 @@
-"""What the agent hands in at the end: the text people read first, what it checked, labels, and earlier findings to close."""
+"""What the agent hands in at the end: the text people read first, what it checked, labels, and earlier findings to close.
+
+Its `notes` are for itself. They are kept because the call is part of the session, so nothing here has to store them.
+"""
 
 from core_harness import Tool
 
@@ -7,8 +10,8 @@ from garmrr.agent.models.evidence import check, is_test, schema
 from garmrr.agent.models.markdown import prose
 from garmrr.agent.models.text import sanitize
 
-SHORTEST, REVIEW, CHECK, REASON, ANSWER = 200, 800, 160, 300, 1000
-MOST_LABELS, MOST_CHECKS = 3, 4
+SHORTEST, REVIEW, CHECK, REASON, NOTE = 200, 800, 160, 300, 300
+MOST_LABELS, MOST_CHECKS, MOST_NOTES = 3, 4, 12
 
 
 def room(rows):
@@ -16,11 +19,11 @@ def room(rows):
 
 
 class Finish:
-    def __init__(self, cite, labels=(), findings=(), asked=False, limit=REVIEW, reporter=None):
+    def __init__(self, cite, labels=(), findings=(), limit=REVIEW, reporter=None, remembers=False):
         self.cite, self.limit, self.reporter = cite, limit, reporter
         self.names = {item["name"].casefold(): item["name"] for item in labels}
         self.open = {f["id"]: f for f in findings}
-        self.asked, self.answer = asked, None
+        self.remembers = remembers
         self.text, self.checked, self.labels, self.settled = None, [], [], []
 
     @property
@@ -32,9 +35,9 @@ class Finish:
     def done(self):
         return bool(self.text and self.checked)
 
-    async def finish(self, review=None, checked=None, labels=None, close=None, answer=None, withdraw=None):
+    async def finish(self, review=None, checked=None, labels=None, close=None, withdraw=None, notes=None):
         wrong = []
-        for part in (self.write(review), self.cover(checked), self.respond(answer), self.label(labels),
+        for part in (self.write(review), self.cover(checked), self.label(labels),
                      *map(self.settle, close or ()), self.drop(withdraw)):
             try:
                 await part
@@ -65,14 +68,6 @@ class Finish:
         if left := [f"{id} ({e['path']}: {e['title']})" for id, e in self.reporter.unsettled.items()]:
             raise ValueError(f"refused findings are still open: {', '.join(left)}. If you still think it is a bug, report it "
                              "corrected, without a test if none can show it. Else withdraw it and say what disproved it")
-
-    async def respond(self, answer):
-        if not self.asked or answer is None and self.answer:
-            return
-        try:
-            self.answer = prose(answer, ANSWER)
-        except ValueError as error:
-            raise ValueError(f"answer: {error}. Someone is waiting for a reply to focus") from None
 
     async def label(self, names):
         if names is None:
@@ -122,9 +117,11 @@ class Finish:
                 "type": "object", "required": ["id", "reason"], "properties": {
                     "id": text("The id that report gave it, such as r1"),
                     "reason": text("What disproved it", maxLength=REASON)}}}
-        if self.asked:
-            properties["answer"] = text("Your reply to the person who wrote focus, posted as a comment of its own. Same rules",
-                                        maxLength=ANSWER)
+        if self.remembers:
+            properties["notes"] = {"type": "array", "maxItems": MOST_NOTES, "description": (
+                "For yourself, the next time you are woken. Nobody else sees them. Ideas you dropped, each with the line that "
+                "disproved it. What you traced and how it ended. What you still doubt"), "items": text(
+                "One idea or path, with file and line", maxLength=NOTE)}
         if self.names:
             properties["labels"] = {"type": "array", "maxItems": MOST_LABELS, "items": {"type": "string"},
                                     "description": "Names from available_labels that clearly describe the whole pull request"}
@@ -141,7 +138,7 @@ class Finish:
         return Tool(self.finish, name="finish", description=(
             "Hand in the review when you are done looking. Findings go through report, not here. "
             "Calling it again replaces what you give it."
-        ), parameters={"type": "object", "required": ["review", "checked", *(["answer"] if self.asked else [])],
+        ), parameters={"type": "object", "required": ["review", "checked", *(["notes"] if self.remembers else [])],
                        "properties": properties})
 
 

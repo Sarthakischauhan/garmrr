@@ -22,7 +22,6 @@ DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
 ANSWER, QUOTE, MOST_UNCONFIRMED = 4000, 500, 2
-NO_ANSWER = "I finished this review without an answer to that. To try again, ask in a new comment that starts with `/garmrr`."
 GAVE_UP = "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it."
 
 BLOCKED = "Fix the high findings before merging."
@@ -70,10 +69,6 @@ def reply(text):
 
 def quoted(questions):
     return "\n>\n".join(f"> {guard(' '.join(redact(q).split())[:QUOTE])}" for q in questions)
-
-
-def answered(comment, questions, answer):
-    return f"<!-- garmrr-answer:{comment} -->\n{quoted(questions)}\n\n{answer or NO_ANSWER}"
 
 
 def said(comments, questions, answer):

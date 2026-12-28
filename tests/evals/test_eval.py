@@ -276,7 +276,7 @@ class Runner(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, patch("garmrr.agent.review", review):
             first = run("--split", "heldout", "--model", "m:x", "--cassette-mode", "live", "--out", f"{folder}/a.json")
-            with patch.object(prompts, "REVIEW", prompts.REVIEW + " "):
+            with patch.object(prompts, "AGENT", prompts.AGENT + " "):
                 second = run("--split", "heldout", "--model", "m:x", "--cassette-mode", "live", "--out", f"{folder}/b.json")
         pins = first["pins"]
         digest = hashlib.sha256()
@@ -320,7 +320,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(caller["tokens"], {"input": 2000, "output": 400})
         self.assertEqual(caller["cost"], 0.006)
         self.assertEqual(caller["latency"], 3.0)
-        self.assertEqual(caller["tool_calls"][0], {"name": "read_file", "arguments": {"path": "x"}, "stage": "review"})
+        self.assertEqual(caller["tool_calls"][0], {"name": "read_file", "arguments": {"path": "x"}})
         self.assertEqual(caller["grade"]["found"], ["tuple-return"])
         drop = lambda m: {k: v for k, v in m["overall"].items() if k != "median_latency"}
         self.assertEqual(drop(replayed["metrics"]), drop(recorded["metrics"]))

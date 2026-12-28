@@ -26,11 +26,11 @@ def select(files, config):
     return chosen, len(wanted) - len(chosen), len(files) - len(wanted)
 
 
-async def review_files(pr, files, sandbox=None, seconds=None, model=None, found=None, listen=None):
+async def review_files(pr, files, sandbox=None, seconds=None, model=None, found=None, listen=None, memory=None):
     with span("garmrr.review", review_id=pr.get("review_id", "")) as observation:
         annotate(observation, input={"title": pr.get("title"), "files": [f["filename"] for f in files]})
         async with open_codebase(pr, files, sandbox) as codebase:
-            report = await agent.review(model or Settings.load().model, pr, files, codebase, seconds, found, listen)
+            report = await agent.review(model or Settings.load().model, pr, files, codebase, seconds, found, listen, memory)
         report["harness"] = harness()
         session = report.get("session") or {}
         used = [who.get("usage") or {} for who in (session, *(session.get("helpers") or ()))]

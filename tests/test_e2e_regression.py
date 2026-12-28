@@ -506,6 +506,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
             "REVIEW_MODEL": "openai:gpt-5.4-mini",
             "OPENAI_API_KEY": "e2e-fixture-key",
             "STATE_DB": f"{self.tmp.name}/state.sqlite3",
+            "SESSION_DIR": f"{self.tmp.name}/sessions",
             "REVIEW_WORKERS": "2",
         }
         self.env_patch = patch.dict(os.environ, self.env, clear=True)
@@ -720,6 +721,22 @@ class InstantE2ERegressionTests(unittest.TestCase):
         with patch("garmrr.agent.agent.run", side_effect=AssertionError("this commit was just reviewed")):
             self.deliver_until_done("pull_request", self.pr_payload("synchronize"), "push-1")
 
+    def test_e2e_a_later_question_gets_only_what_is_new(self):
+        seen = []
+
+        async def agent(model, system, data, tools, limits):
+            seen.append(data)
+            by_name = {t.name: t for t in tools}
+            self.assertIn("total", await by_name["read_diff"].execute(sink=None, args={"path": "cart.py"}))
+            await by_name["finish"].execute(sink=None, args={"review": "Averages.", "checked": ["All of it: fine"]})
+            return {"output_text": "Still fine.", "tool_calls": [], "usage": {}}
+
+        for complete in (False, True):
+            done = [self.platform.pr["head"]["sha"]] if complete else []
+            with patch("garmrr.server.services.review.verdict.completed", return_value=done):
+                self.ask("@garmrr go over all of it again", f"ask-{complete}", agent)
+        self.assertEqual([(bool(d["patches"]), d.get("reviewed_files", [])) for d in seen], [(True, []), (False, ["cart.py"])])
+
     def test_e2e_drafts_and_closed_pull_requests_get_answers_only(self):
         tools_seen = []
 
@@ -779,6 +796,50 @@ class InstantE2ERegressionTests(unittest.TestCase):
             self.deliver_until_done(*start, "steer-1")
             self.deliver_until_done(*second, "steer-2")
         return turns
+
+    def test_e2e_the_agent_remembers_what_it_dropped_after_a_restart(self):
+        seen, sha = [], "d" * 40
+        steps = [
+            [("bash", dict(command="cat cart.py")), ("read_diff", dict(path="cart.py"))],
+            [("finish", dict(review="Averages a cart.", checked=["Callers of `total`: all pass a list"],
+                             notes=["Dropped: a queued review runs on later commits. `cart.py:2` compares the leased commit"]))],
+            "Averages a cart.", "Nothing new."]
+
+        class Provider:
+            async def stream(self, model, messages, tools=None, **options):
+                seen.append([*messages])
+                step = steps[min(len(seen), len(steps)) - 1]
+                if isinstance(step, str):
+                    yield StreamEvent(type="text_delta", delta=step)
+                for n, (tool, args) in enumerate(() if isinstance(step, str) else step):
+                    yield StreamEvent(type="toolcall_start", tool_call_id=f"{len(seen)}-{n}", content_index=n, tool_name=tool)
+                    yield StreamEvent(type="toolcall_delta", tool_call_id=f"{len(seen)}-{n}", content_index=n, delta=json.dumps(args))
+                yield StreamEvent(type="usage", prompt_tokens=10, completion_tokens=1, total_tokens=11)
+                yield StreamEvent(type="done")
+
+            async def aclose(self):
+                pass
+
+        registry = ModelRegistry()
+        registry.register("openai", Provider())
+        with patch("core_ai.build_default_registry", return_value=registry):
+            self.deliver_until_done("pull_request", self.pr_payload("opened"), "wake-1")
+            first = self.platform.pr["head"]["sha"]
+            self.assertEqual(len(seen), 3)
+            os.unlink(os.environ["STATE_DB"])
+            self.platform.pr["head"] = {"sha": sha}
+            self.platform.add_issue_comment("alice", "@garmrr can a queued review run on later commits?")
+            self.deliver_until_done("pull_request", self.pr_payload("synchronize", sha), "wake-2")
+        self.assertEqual(len(seen), 4)
+        system, woken, finished, result, said, new = seen[3]
+        self.assertEqual(json.loads(woken.content), {"earlier": {"commit": first, "review": True}})
+        self.assertIn("compares the leased commit", finished.tool_calls[0]["function"]["arguments"])
+        self.assertEqual((result.content, said.content), ("accepted", "Averages a cart."))
+        told = json.loads(new.content)
+        self.assertEqual((told["commit"], told["review"], told["ask"]["request"]),
+                         (sha, True, "@garmrr can a queued review run on later commits?"))
+        reply, = self.replies()
+        self.assertTrue(reply.endswith("Nothing new."))
 
     def payload_for(self, body, parent=None):
         base = {"action": "created", "installation": {"id": 1}, "repository": {"full_name": self.platform.repo},
@@ -928,13 +989,13 @@ class InstantE2ERegressionTests(unittest.TestCase):
         seen_focus = []
 
         async def reviewer(model, system, data, tools, limits):
-            seen_focus.append(data.get("focus"))
+            seen_focus.append(data["ask"]["request"])
             return {"output_text": "ok", "tool_calls": [], "usage": {}}
 
         with played(reviewer):
             self.deliver_until_done("issue_comment", cmd_payload("@garmrr full check auth"), "deliv-cmd-3")
 
-        self.assertEqual(seen_focus, ["check auth"])
+        self.assertEqual(seen_focus, ["@garmrr full check auth"])
         mention_reactions = [r["content"] for r in self.platform.reactions.get(mention["id"], [])]
         self.assertEqual(mention_reactions, ["hooray"])
 

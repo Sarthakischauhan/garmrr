@@ -243,5 +243,5 @@ class Exporting(unittest.TestCase):
                 patch("garmrr.agent.session.span") as span:
             asyncio.run(review_files(pr, [], sandbox, None))
         opened.assert_called_once_with(pr, [], sandbox)
-        self.assertEqual(run.call_args.args[1:], (pr, [], opened.return_value.__aenter__.return_value, None, None, None))
+        self.assertEqual(run.call_args.args[1:], (pr, [], opened.return_value.__aenter__.return_value, None, None, None, None))
         self.assertEqual((span.call_args.args, span.call_args.kwargs), (("garmrr.review",), {"review_id": "r1"}))
