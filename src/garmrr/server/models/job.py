@@ -7,7 +7,7 @@ class Job(NamedTuple):
     installation: int
     repo: str
     number: int
-    kind: Literal["review", "question", "comment", "steer", "recount"]
+    kind: Literal["review", "question", "comment", "steer", "recount", "closed"]
 
     @property
     def talks(self):

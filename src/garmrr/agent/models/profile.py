@@ -1,6 +1,7 @@
 """Who an agent is: a named YAML file with instructions and, if wanted, a model, an effort, tools, skills and MCP servers.
 
-The same fields as a Symphony agent profile, plus description, effort, skills and mcp.
+The same fields as a Symphony agent profile, plus description, effort, skills, mcp, wakes and face. A profile that wakes on an
+event is an agent of its own. The others work for the reviewer.
 """
 
 import re
@@ -12,7 +13,9 @@ FOLDER = ".agents/profiles"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh"}
 TOOLS = {"bash", "read_file", "search_code", "git_history", "read_diff", "spawn_agent", "codemode"}
-FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills", "mcp"}
+EVENTS = {"merged"}
+FACE = re.compile(r"[^\x00-\x7f\s]{1,8}")
+FIELDS = {"name", "description", "instructions", "model", "effort", "tools", "skills", "mcp", "wakes", "face"}
 INSTRUCTIONS, DESCRIPTION, MOST = 20_000, 300, 10
 
 
@@ -26,6 +29,8 @@ class Profile:
     tools: tuple[str, ...] | None = None
     skills: tuple[str, ...] = ()
     mcp: tuple[str, ...] = ()
+    wakes: tuple[str, ...] = ()
+    face: str = "🐾"
 
     def allows(self, tool):
         return self.tools is None or tool in self.tools
@@ -73,5 +78,10 @@ def parse(name, text, base=None):
         raise ValueError("tools must be a list of names")
     if tools and not TOOLS.issuperset(tools):
         raise ValueError(f"tools may only name {', '.join(sorted(TOOLS))}")
+    wakes, face = names(data, "wakes"), data.get("face") or "🐾"
+    if not EVENTS.issuperset(wakes):
+        raise ValueError(f"wakes may only name {', '.join(sorted(EVENTS))}")
+    if not (isinstance(face, str) and FACE.fullmatch(face)):
+        raise ValueError("face must be an emoji")
     return Profile(name, words["instructions"], " ".join(description.split())[:DESCRIPTION], words["model"] or None, effort,
-                   None if tools is None else tuple(tools), names(data, "skills"), names(data, "mcp"))
+                   None if tools is None else tuple(tools), names(data, "skills"), names(data, "mcp"), wakes, face)

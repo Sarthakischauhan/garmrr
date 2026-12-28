@@ -28,9 +28,9 @@ def incremental(target, files, since, full, complete=()):
     return (files, None) if names is None else ([f for f in files if f["filename"] in names], since)
 
 
-def history(target):
+def history(target, name=None):
     folder = AgentSettings.load().session_dir
-    return History(folder, target.scope) if folder and target.publish else None
+    return History(folder, f"{name}:{target.scope}" if name else target.scope) if folder and target.publish else None
 
 
 def agent_input(target, config, review_id, files, since, known=()):

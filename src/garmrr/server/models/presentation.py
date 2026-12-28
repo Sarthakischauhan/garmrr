@@ -78,6 +78,15 @@ def said(comments, questions, answer):
     return "\n\n".join(filter(None, (marks, quoted(questions), reply(answer) if answer else GAVE_UP)))
 
 
+def badge(name):
+    return f"<!-- garmrr-agent:{name} -->"
+
+
+def spoken(who, event, text, spent):
+    cost = f", {format_cost(spent['cost'])}" if spent and spent["cost"] is not None else ""
+    return f"{badge(who.name)}\n### {who.face} {who.name}\n\n{text}\n\n<sub>Woke up because this was {event}{cost}</sub>"
+
+
 def settled(finding, resolved):
     stuck = None if resolved else NOT_RESOLVED
     if finding["outcome"] != "fixed":

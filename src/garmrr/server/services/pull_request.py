@@ -14,7 +14,7 @@ from garmrr.server.models import presentation
 from garmrr.server.models.commands import TRUSTED, accepted, commands, helped, review_markers
 from garmrr.server.models.job import Job
 from garmrr.server.repositories.reviews import Reviews
-from garmrr.server.services import brief, conversation, overview, review
+from garmrr.server.services import brief, conversation, events, overview, review
 from garmrr.server.services.conversation import acknowledge, finish
 from garmrr.server.services.target import Target
 from garmrr.server.settings import Settings
@@ -37,8 +37,13 @@ async def handle(db, job, transport=None):
                 lease.current = partial(pull.is_current, lease.sha)
         if lease:
             lease.fields["sha"] = pr["head"]["sha"]
+        token = partial(clone_token, installation, repo, transport)
+        if kind == "closed":
+            if pr.get("merged"):
+                await events.wake(pull, store, pr, "merged", publish, token)
+            return
         if commits or job.talks:
-            await wake(pull, store, pr, publish, partial(clone_token, installation, repo, transport), commits)
+            await wake(pull, store, pr, publish, token, commits)
         if publish and not commits:
             try:
                 await overview.recount(pull, pr)

@@ -22,6 +22,12 @@ model_call_seconds: 120  # One model call. Then it is tried twice more. Raise it
 worker:
   patch_chars: 800000  # Diffs sent with the first message, about 250,000 tokens. Lower it for a model with less context.
   review_seconds: 1800  # Whole pull request. Then post what was found so far. null disables it.
+events:  # The small agents that a repository wakes with `wakes` in a profile
+  agents: 3  # For one event, by name
+  max_turns: 20
+  seconds: 300
+  patch_chars: 60000  # Diffs in the first message. The agent opens the rest itself
+
 sandbox:
   commands: null
   lifetime_seconds: 2400  # One Docker container. Longer than review_seconds, so it lasts the whole review.

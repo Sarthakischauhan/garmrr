@@ -10,3 +10,4 @@ def load(name):
 AGENT = load("agent")
 HELPER = load("helper")
 HEARD = load("heard")
+EVENT = load("event")
