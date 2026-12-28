@@ -41,7 +41,7 @@ def reason(exc):
 
 ACTIVE = re.compile(r"@|://|www\.|[<>]|\]\(|&#?\w+;", re.I)
 SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-MARKUP = re.compile(r"(?P<code>[^\s`*()\[\],;\\]*(?:@|://|www\.)[^\s`*()\[\],;\\]*)|[<>&\\`\[]", re.I)
+MARKUP = re.compile(r"(?P<code>(?<![^\s`*()\[\],;\\])[^\s`*()\[\],;\\]*(?:@|://|www\.)[^\s`*()\[\],;\\]*)|[<>&\\`\[]", re.I)
 MARKER = re.compile(r"<!--\s*(/?garmrr)", re.I)
 ESCAPES = {"<": "&lt;", ">": "&gt;", "&": "&amp;"}
 

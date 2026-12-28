@@ -91,7 +91,17 @@ The file can be up to 12 KB. A mistake in it stops the review.
 
 ## Profiles
 
-A profile says who reviews. garmrr brings two: `reviewer` leads and `scout` reads large areas. Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one changes it: what you leave out stays as it was.
+What garmrr is told has two parts. The base prompt is the job: how to look, what to report, how to hand in a review and which rules always hold. It is the same for every agent and a repository cannot change it. A profile is who does the job: what it cares about, how it works and how it writes.
+
+garmrr brings three profiles:
+
+| Profile | What it does |
+| --- | --- |
+| `reviewer` | Leads every review and writes it: a sentence or two, then a list, table or code block if it shows more |
+| `scout` | Reads a large or unfamiliar area |
+| `health` | Looks after the structure: names, where files live, imports between packages, and patterns such as factories. It needs a written rule or two places that keep the pattern, so taste does not count |
+
+Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one changes it: what you leave out stays as it was.
 
 ```yaml
 # .agents/profiles/migrations.yaml
@@ -102,7 +112,7 @@ instructions: |
   Look for locks, for code that runs before the migration has, and for a way back.
 ```
 
-The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. It can also brief a helper without any profile. To change how garmrr reviews everything, write a `reviewer.yaml`. This one keeps garmrr's instructions and adds a skill and a service:
+The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. It can also brief a helper without any profile. To change how garmrr reviews and writes, put your own `instructions` in a `reviewer.yaml`. They replace the ones it came with, its way of writing included. Leave `instructions` out to keep both. This one only adds a skill and a service:
 
 ```yaml
 # .agents/profiles/reviewer.yaml
@@ -112,7 +122,7 @@ mcp: [context7]
 
 | Field | What it does |
 | --- | --- |
-| `instructions` | Who the agent is and what it cares about. Required, unless you change a built-in profile |
+| `instructions` | Who the agent is, what it cares about and how it writes. Required, unless you change a built-in profile |
 | `description` | When to ask it. Without one, the first line of the instructions |
 | `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff`, `spawn_agent` and `codemode`. `read_diff` is always there |
 | `skills` | Up to ten [skills](#skills) it can open |

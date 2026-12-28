@@ -12,7 +12,7 @@ from garmrr.agent.models.evidence import check, is_test, schema
 from garmrr.agent.models.markdown import prose
 from garmrr.agent.models.text import sanitize
 
-REVIEW, CHECK, REASON = 1500, 160, 300
+REVIEW, CHECK, REASON = 800, 160, 300
 OPTIONAL = {"side", "start_line", "suggestion"}
 MOST_LABELS, MOST_CHECKS = 3, 4
 
@@ -124,9 +124,9 @@ class Finish:
         text = lambda words, **more: {"type": "string", "description": words, **more}  # noqa: E731
         number = lambda words: {"type": "integer", "minimum": 1, "description": words}  # noqa: E731
         properties = {
-            "review": text("Required with commits to review. What the reader sees first, in the form that suits this pull "
-                           "request. Lists, tables, quotes and code blocks work. Links, mentions, images, HTML and diagrams "
-                           "do not", maxLength=REVIEW),
+            "review": text("Required with commits to review. What the reader sees first, in Markdown: a sentence or two, then "
+                           "a list, table or code block if it shows more. Links, mentions, images, HTML and diagrams do not "
+                           "work", maxLength=REVIEW),
             "checked": {"type": "array", "minItems": 1, "maxItems": MOST_CHECKS, "description": (
                 "What you checked and what you found, shown as a list under review. Leave it out if review already says it"),
                 "items": text("One short line, such as: Two saves at once in `store.py`: the lock covers both", maxLength=CHECK)},
@@ -140,7 +140,7 @@ class Finish:
                     "severity": {"type": "string", "enum": ["high", "medium"], "description": (
                         "high: loses or corrupts data, opens a security hole or breaks a main path. medium: everything else")},
                     "title": text("What breaks, in one short sentence", maxLength=LIMITS["title"]),
-                    "explanation": text("When it happens, what goes wrong and how to fix it, in a few short sentences",
+                    "explanation": text("When it happens, what goes wrong and the smallest fix, in two or three sentences",
                                         maxLength=LIMITS["explanation"]),
                     "suggestion": text("Code the author can apply with one click. Replaces every line from start_line to line, "
                                        "so include them all with their indentation"),

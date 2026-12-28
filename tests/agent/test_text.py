@@ -68,3 +68,8 @@ class Inert(unittest.TestCase):
             "**Fails when a &lt; b**\n\nSeen in `@run`\n\n```suggestion\nif a <= b:  # @x\n```")
         self.assertEqual(summarize("Adds @cache"), "Adds `@cache`")
         self.assertEqual(summarize(None), "Summary unavailable.")
+
+    def test_code_in_a_finding_keeps_its_lines(self):
+        block = "Crashes for an empty cart.\n\n```python\nif a < b:\n    total([])  # @x\n```"
+        finding = dict(path="a.py", line=1, severity="high", title="Crashes", explanation=block)
+        self.assertEqual(comment(finding, {("a.py", 1, "RIGHT"): 1})["body"], f"**Crashes**\n\n{block}")

@@ -1,5 +1,6 @@
 """A finding as a comment GitHub will accept."""
 
+from garmrr.agent.models.markdown import written
 from garmrr.agent.models.text import inert, redact, sanitize
 
 SIDES = {"head": "RIGHT", "base": "LEFT"}
@@ -50,7 +51,7 @@ def comment(finding, anchors):
         value = finding.get(name)
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError(f"{name} must be 1 to {limit} characters")
-        text[name] = sanitize(value.strip())
+        text[name] = value
     result = dict(path=path, line=line, side=side, severity=finding["severity"])
     start = finding.get("start_line")
     if start == line:
@@ -59,8 +60,8 @@ def comment(finding, anchors):
         if side == "LEFT" or type(start) is not int or not anchors[path, line, side] <= start < line:
             raise ValueError("start_line must be earlier than line in the same head hunk")
         result.update(start_line=start, start_side=side)
-    title = " ".join(text["title"].split()).rstrip(".")
-    body = f"**{title}**\n\n{text['explanation']}"
+    title = " ".join(sanitize(text["title"].strip()).split()).rstrip(".")
+    body = f"**{title}**\n\n{written(text['explanation'])}"
     if (suggestion := finding.get("suggestion")) is not None:
         first = line if start is None else start
         if side == "LEFT" or line - first >= 20 or not all((path, n, side) in anchors for n in range(first, line + 1)):

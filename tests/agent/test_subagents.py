@@ -182,7 +182,7 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         await self.review(reviewer=[[("spawn_agent", dict(prompt="x", model_id="fake:huge", background=False)),
                                      ("spawn_agent", dict(prompt="x", profile="nobody", background=False))], "Done."], helper=["ok"])
         self.assertTrue(next(s for s in self.models.seen if s["name"] == "helper")["model"].endswith("lead"))
-        self.assertIn("profile must be one of scout, product, or left out", self.said(1)[1])
+        self.assertIn("profile must be one of scout, health, product, or left out", self.said(1)[1])
 
     async def test_every_profile_opens_its_own_skills_only(self):
         audit = Skill("audit", "How to audit", "Follow the input.", ".agents/skills/audit")
