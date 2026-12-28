@@ -118,7 +118,8 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, history=
         data["only_reply"] = True
     ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
                     data["longest_review"], pr.get("min_severity") == "high", data["review"], reviewable)
-    bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
+    bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes,
+                codebase.hosts) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
              *kit(lead), diff.tool(), ending.tool()]

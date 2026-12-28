@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from sprites import NetworkError, NetworkPolicy
+from sprites import NetworkError
 from sprites.exceptions import ExecError
 
 from garmrr.agent import codebase
@@ -25,7 +25,7 @@ from tests.fixtures import played
 class Machine:
     def __init__(self, disk):
         self.disk, self.log = Path(disk) / "live", []
-        self.policy = NetworkPolicy()
+        self.policy = []
 
     def local(self, value):
         return str(value).replace(fly.HOME, str(self.disk))
@@ -46,17 +46,16 @@ class Machine:
         class Remote:
             def __truediv__(self, path):
                 async def write(data):
-                    sprite.log.append(("write", path.rsplit("/", 1)[-1], bool(sprite.policy.rules) and sprite.policy.rules[0].domain))
+                    sprite.log.append(("write", path.rsplit("/", 1)[-1], bool(sprite.policy) and sprite.policy[0]["domain"]))
                     Path(sprite.local(path)).write_bytes(data)
                 return SimpleNamespace(write_bytes=write)
         return Remote()
 
-    async def update_network_policy(self, rules):
-        self.policy = rules
-        self.log.append(("network", *[r.domain for r in rules.rules]))
 
-    async def get_network_policy(self):
-        return self.policy
+async def network(machine, rules):
+    machine.policy = rules
+    machine.log.append(("network", *[r["domain"] for r in rules]))
+    return rules
 
 
 class SandboxTests(unittest.IsolatedAsyncioTestCase):
@@ -82,6 +81,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
                 self.sprites[-1].log.append(("deleted",))
 
         self.enterContext(patch.object(fly, "create_sprite", instance))
+        self.enterContext(patch.object(sprites, "network", network))
 
     def git(self, *args, cwd=None):
         env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -104,9 +104,9 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
         self.tokens.append("revoked")
         self.sprites[-1].log.append(("revoked",))
 
-    def review(self, **kwargs):
+    def review(self, limits=SandboxLimits(), **kwargs):
         options = dict(exclude=["private/*"], paths=["a.py", "private/key.txt"], token=self.token) | kwargs
-        found = fly.Sandbox(SandboxLimits(), "o/r", self.base, self.head, **options)
+        found = fly.Sandbox(limits, "o/r", self.base, self.head, **options)
         self.assertEqual(found.source["url"], "https://github.com/o/r.git")
         found.source["url"] = "file://" + str(self.origin)
         return found
@@ -138,6 +138,17 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(next(i for i, e in enumerate(log) if e[:2] == ("run", "bash")), order[-1])
         self.assertNotIn("ghs_secret", str(log))
         self.assertEqual(self.tokens, ["minted", "revoked"])
+
+    async def test_after_the_clone_it_can_only_download_from_the_listed_hosts(self):
+        async with self.review() as space:
+            await space.open()
+            self.assertEqual(self.sprites[0].policy, [dict(domain="*", action="deny")])
+            self.assertIn("offline=1", await space.bash("echo offline=$UV_OFFLINE"))
+        async with self.review(limits=SandboxLimits(hosts=["pypi.org", "*.npmjs.org"])) as space:
+            await space.open()
+            self.assertEqual(self.sprites[1].policy, [
+                dict(domain=host, action="allow", methods=["GET", "HEAD"]) for host in ("pypi.org", "*.npmjs.org")])
+            self.assertIn("offline=\n", await space.bash("echo offline=$UV_OFFLINE"))
 
     async def test_input_longer_than_a_fly_argument(self):
         many = [f"src/module_{i}/file.py" for i in range(1000)]

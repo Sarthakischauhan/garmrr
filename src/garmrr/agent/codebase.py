@@ -25,8 +25,8 @@ class PatchCodebase:
 
 
 class Codebase:
-    def __init__(self, text, tools=(), shell=None, lost=lambda: False):
-        self.text, self.shell, self.lost = text, shell, lost
+    def __init__(self, text, tools=(), shell=None, lost=lambda: False, hosts=()):
+        self.text, self.shell, self.lost, self.hosts = text, shell, lost, hosts
         self.tools, self.mode = ((), "shell") if shell else (tools, "tools")
 
     @property
@@ -59,7 +59,7 @@ async def open_codebase(pr, files, sandbox=None):
     try:
         if sandbox:
             await sandbox.open()
-            codebase = Codebase(sandbox.text, shell=sandbox.bash, lost=lambda: sandbox.lost)
+            codebase = Codebase(sandbox.text, shell=sandbox.bash, lost=lambda: sandbox.lost, hosts=sandbox.hosts)
         elif snapshot := local(pr):
             codebase = Codebase(partial(asyncio.to_thread, snapshot.text), tools(snapshot))
     except Exception as error:

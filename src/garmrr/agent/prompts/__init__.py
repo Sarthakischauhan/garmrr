@@ -1,13 +1,12 @@
-from importlib.resources import files
+"""What garmrr tells every agent. Who the agent is comes from its profile, and how to do a special job from a skill."""
 
-from garmrr.agent.skills import BUNDLED
+from importlib.resources import files
 
 
 def load(name):
     return files(__package__).joinpath(name + ".md").read_text(encoding="utf-8").strip()
 
 
-AGENT = load("agent") + "\n\n# Writing the review\n\n" + BUNDLED["write-review"].text + (
-    "\n\n# Earlier findings\n\n" + BUNDLED["settle-findings"].text)
+AGENT = load("agent")
 HELPER = load("helper")
 HEARD = load("heard")

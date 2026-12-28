@@ -4,7 +4,7 @@ import logging
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from core_ai import find_provider
@@ -59,11 +59,15 @@ class PullRequestLimits(StrictConfig):
     review_seconds: PositiveFloat | None = 1800
 
 
+Host = Annotated[str, Field(pattern=r"^(\*\.)?([a-z0-9-]+\.)+[a-z][a-z0-9-]*$")]
+
+
 class SandboxLimits(StrictConfig):
     commands: PositiveInt | None = None
     lifetime_seconds: PositiveInt = 2400
     workspace_seconds: PositiveInt = 3600
     command_seconds: PositiveInt = 60
+    hosts: tuple[Host, ...] = Field(default=(), strict=False)
 
 
 class McpServer(StrictConfig):

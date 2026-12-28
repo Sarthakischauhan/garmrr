@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -55,6 +56,11 @@ class ProfileTests(unittest.TestCase):
         with httpx.Client(base_url="https://e.org", transport=httpx.MockTransport(lambda _: httpx.Response(404))) as api:
             self.assertEqual(profiles.load(PullRequest(api, "o/r", 1), "base"), (BUNDLED, []))
 
+    def test_a_file_changes_only_the_fields_it_has(self):
+        pull = SimpleNamespace(profile_paths=lambda sha: [PurePosixPath("reviewer.yaml")], text=lambda sha, path: "skills: [ledger]\nmcp: []")
+        found, warnings = profiles.load(pull, "base")
+        self.assertEqual((found[LEAD], warnings), (replace(BUNDLED[LEAD], skills=("ledger",)), []))
+
     def test_files_that_are_left_out_are_named(self):
         names = ["sql.yaml", "sql.yml", *(f"z{n:02}.yaml" for n in range(20))]
         pull = SimpleNamespace(profile_paths=lambda sha: [PurePosixPath(name) for name in names],
@@ -73,7 +79,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(warnings, ["Ignored the MCP server `bank`: whoever runs garmrr has not set it up"])
 
     def test_a_broken_reviewer_leaves_the_bundled_one_in_charge(self):
-        for broken in ("- not a mapping", "instructions: x\nunknown: 1", "description: no instructions", "instructions: ["):
+        for broken in ("- not a mapping", "instructions: x\nunknown: 1", "effort: max", "instructions: ["):
             pull = SimpleNamespace(profile_paths=lambda sha: [PurePosixPath("reviewer.yaml")], text=lambda sha, path: broken)
             with self.subTest(broken):
                 found, warnings = profiles.load(pull, "base")

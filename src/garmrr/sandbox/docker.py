@@ -85,7 +85,7 @@ def archive(repository):
 
 
 class Sandbox:
-    lost = False
+    lost, hosts = False, ()
 
     def __init__(self, limits, source):
         self.limits, self.source = limits, source

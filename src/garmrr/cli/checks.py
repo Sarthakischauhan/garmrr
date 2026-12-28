@@ -54,7 +54,13 @@ async def sandbox_check(repository):
 
         step("read a file", (await sandbox.bash("head -c 2000 README.md")).endswith("exit=0\n"))
         out = await sandbox.bash("timeout 8 git ls-remote https://github.com/" + repository)
-        step("network is blocked after the clone", "exit=0" not in out)
+        step("git cannot reach GitHub after the clone", "exit=0" not in out)
+        for host in policy().sandbox.hosts:
+            if not host.startswith("*."):
+                codes = await sandbox.bash("for method in GET POST; do curl -s -o /dev/null -m 15 -w '%{http_code} ' "
+                                           f"-X $method https://{host}/; done")
+                read, write = codes.split()[:2]
+                step(f"download from {host} but send nothing", read not in ("000", "403") and write == "403")
         out = await sandbox.bash("python3 -c 'import socket; socket.create_connection((\"api.sprites.dev\", 443), 8)'")
         reachable = "exit=0" in out
         step("Fly connector gateway is " + ("REACHABLE, so never grant a connector to garmrr Sprites" if reachable

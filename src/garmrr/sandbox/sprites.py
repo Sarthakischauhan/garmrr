@@ -8,7 +8,17 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
+import httpx
+
 log = logging.getLogger(__name__)
+
+
+async def network(box, rules):
+    """Replace the network policy and return what Fly saved. Fly's client cannot limit a host to some methods."""
+    async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {os.environ['SPRITES_TOKEN']}"}) as http:
+        url = f"{box.client.base_url.rstrip('/')}/v1/sprites/{box.name}/policy/network"
+        (await http.post(url, json={"rules": rules})).raise_for_status()
+        return (await http.get(url)).raise_for_status().json().get("rules")
 
 
 class Sprite:
@@ -42,13 +52,10 @@ class Sprite:
     async def write(self, path, data):
         await (self.box.filesystem("/") / path).write_bytes(data)
 
-    async def allow_network(self, *hosts):
-        from sprites import NetworkPolicy, PolicyRule
-
-        rules = NetworkPolicy(rules=[PolicyRule(domain=h, action="allow") for h in hosts]
-                              or [PolicyRule(domain="*", action="deny")])
-        await self.box.update_network_policy(rules)
-        if (await self.box.get_network_policy()).rules != rules.rules:
+    async def allow_network(self, *hosts, methods=None):
+        limit = {"methods": methods} if methods else {}
+        rules = [{"domain": h, "action": "allow", **limit} for h in hosts] or [{"domain": "*", "action": "deny"}]
+        if await network(self.box, rules) != rules:
             raise RuntimeError("Sprite network policy was not confirmed")
 
 

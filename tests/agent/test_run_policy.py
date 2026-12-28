@@ -106,3 +106,10 @@ defaults: {provider: anthropic, model: example, reasoning_effort: medium}
                 with patch.dict(os.environ, env, clear=True), patch.object(CoreHarness, "run", respond):
                     self.assertEqual(provider_key_name("vercel", env), name)
                     await run(Settings.load().model, "test", {})
+
+    def test_download_hosts_are_names_and_never_everything(self):
+        self.assertEqual(RunPolicy(sandbox={"hosts": ["pypi.org", "*.npmjs.org"]}).sandbox.hosts, ("pypi.org", "*.npmjs.org"))
+        for bad in ("*", "*.org", "https://pypi.org", "pypi.org/simple", "10.0.0.1", "localhost", ""):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                RunPolicy(sandbox={"hosts": [bad]})
+

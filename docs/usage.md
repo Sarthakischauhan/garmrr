@@ -91,7 +91,7 @@ The file can be up to 12 KB. A mistake in it stops the review.
 
 ## Profiles
 
-A profile says who reviews. garmrr brings two: `reviewer` leads and `scout` reads large areas. Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one replaces it.
+A profile says who reviews. garmrr brings two: `reviewer` leads and `scout` reads large areas. Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one changes it: what you leave out stays as it was.
 
 ```yaml
 # .agents/profiles/migrations.yaml
@@ -102,11 +102,17 @@ instructions: |
   Look for locks, for code that runs before the migration has, and for a way back.
 ```
 
-The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. It can also brief a helper without any profile. To change how garmrr reviews everything, write a `reviewer.yaml`.
+The reviewer sees the description of each profile and decides whether it needs help, so a small change may use none. It can also brief a helper without any profile. To change how garmrr reviews everything, write a `reviewer.yaml`. This one keeps garmrr's instructions and adds a skill and a service:
+
+```yaml
+# .agents/profiles/reviewer.yaml
+skills: [security-audit, our-migrations]
+mcp: [context7]
+```
 
 | Field | What it does |
 | --- | --- |
-| `instructions` | Who the agent is and what it cares about. Required |
+| `instructions` | Who the agent is and what it cares about. Required, unless you change a built-in profile |
 | `description` | When to ask it. Without one, the first line of the instructions |
 | `tools` | Only these, out of `bash`, `read_file`, `search_code`, `git_history`, `read_diff`, `spawn_agent` and `codemode`. `read_diff` is always there |
 | `skills` | Up to ten [skills](#skills) it can open |
@@ -125,14 +131,14 @@ The reviewer sees the description of each profile and decides whether it needs h
 A skill is a `SKILL.md` that says how to do one job, in the [Agent Skills](https://agentskills.io) format. Put it in `.agents/skills/NAME/` on the base branch and name it in a profile:
 
 ```yaml
-# .agents/profiles/security.yaml
-description: Looks for security holes. Use it when a change touches sign-in, permissions, secrets or outside input
-skills: [security-audit]
+# .agents/profiles/billing.yaml
+description: Knows how money moves here. Use it when a change touches billing or refunds
+skills: [ledger-rules]
 instructions: |
-  You break into systems for a living. Follow outside input to the place where it does harm.
+  You run our ledger. Follow each amount from the request to the row it ends up in.
 ```
 
-The agent sees the name and description of its skills and opens one when the job comes up, so an unused skill costs almost nothing. Scripts and other files next to the `SKILL.md` can be read, and run in the sandbox, where there is no network. To give the lead a skill, name it in your `reviewer.yaml`.
+The agent sees the name and description of its skills and opens one when the job comes up, so an unused skill costs almost nothing. Scripts and other files next to the `SKILL.md` can be read, and run in the sandbox. To give the lead a skill, name it in your `reviewer.yaml`. It already has `security-audit`, which garmrr brings. A skill of yours with that name replaces it.
 
 A skill that is missing or has a mistake is left out. The details say why, and that review does not approve. A text can be up to 30,000 characters.
 
@@ -143,6 +149,7 @@ A profile can look things up over [MCP](https://modelcontextprotocol.io), such a
 ```yaml
 # runs.yaml
 mcp:
+  context7: {url: "https://mcp.context7.com/mcp", tools: [resolve-library-id, query-docs]}  # Library docs, no key needed
   sentry: {url: "https://mcp.example.com/mcp", key: SENTRY_MCP_TOKEN, tools: [search_issues]}
 ```
 
@@ -153,6 +160,20 @@ Then a profile names the ones it needs: `mcp: [sentry]`. No other profile can ca
 - Every repository that garmrr reviews can name every server you set up.
 - The text of a pull request can try to make the agent send something to a server. Set up only servers that may see your code.
 - Only servers over HTTPS work, without a sign-in page. A server that does not answer within a minute is skipped and the review goes on.
+
+### Downloads
+
+By default the sandbox has no network, so a test whose packages are missing cannot run. Whoever runs garmrr can list hosts that a Fly Sprite may download from:
+
+```yaml
+# runs.yaml
+sandbox:
+  hosts: [pypi.org, files.pythonhosted.org, registry.npmjs.org]
+```
+
+The agent then installs what it needs itself. The hosts open once the clone token is gone, and Fly lets only `GET` and `HEAD` through, so code cannot be uploaded to them. A URL can still carry a little text, so list package registries and not sites where a stranger can read the requests. Installing from a git repository does not work. Run `garmrr sandbox-check` after a change. It tries every host. Docker sandboxes never have a network.
+
+To read a web page or the documentation of a library, use an [outside service](#outside-services) instead.
 
 **About this review** names every profile that was asked, and `helper` for one without a profile.
 

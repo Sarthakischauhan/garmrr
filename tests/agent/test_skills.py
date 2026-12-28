@@ -30,11 +30,11 @@ class SkillTests(unittest.TestCase):
             asked.append((sha, path))
             return files.get(path)
 
-        named = [Profile("a", "x", "", skills=("audit", "gone")), Profile("b", "x", "", skills=("audit", "broken", "write-review"))]
+        named = [Profile("a", "x", "", skills=("audit", "gone")), Profile("b", "x", "", skills=("audit", "broken", "security-audit"))]
         found, warnings = skills.load(SimpleNamespace(text=text), "base", named)
         self.assertEqual(set(found), {*BUNDLED, "audit"})
         self.assertEqual(found["audit"].folder, ".agents/skills/audit")
-        self.assertEqual(asked, [("base", f".agents/skills/{name}/SKILL.md") for name in ("audit", "broken", "gone", "write-review")])
+        self.assertEqual(asked, [("base", f".agents/skills/{name}/SKILL.md") for name in ("audit", "broken", "gone", "security-audit")])
         self.assertEqual(warnings, ["Ignored the skill `broken`: it must start with a name and a description between two --- lines",
                                     "Ignored the skill `gone`: there is no .agents/skills/gone/SKILL.md on the base branch"])
 

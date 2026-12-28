@@ -111,4 +111,4 @@ Any event landing in `garmrr-failed` alerts at any hour and is removed from that
 ## Coordination and isolation
 
 - **Leases:** Render calls the Worker's signed `/lease` endpoint for a 90s lease per installation/repo/PR, renewing every 20s and before publication. Completion receipts last 7 days.
-- **Sandbox isolation:** The Sprite clones base and head with a read-only single-repo token (sent as a file, deleted and revoked before PR code runs), allows only `github.com` during clone and blocks network afterwards. Excluded files are deleted after clone—do not rely on `exclude` for confidentiality.
+- **Sandbox isolation:** The Sprite clones base and head with a read-only single-repo token (sent as a file, deleted and revoked before PR code runs), allows only `github.com` during clone and afterwards blocks the network, except [downloads](usage.md#downloads) from hosts you list. Excluded files are deleted after clone—do not rely on `exclude` for confidentiality.
