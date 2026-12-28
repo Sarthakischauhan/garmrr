@@ -562,19 +562,11 @@ class InstantE2ERegressionTests(unittest.TestCase):
         async def reviewer(model, system, data, tools, limits):
             calls.append(data)
             by_name = {t.name: t for t in tools}
-            res = await by_name["report"].execute(sink=None, args={
-                "path": "cart.py",
-                "line": 2,
-                "severity": "high",
-                "happens": "ordinary",
-                "title": "Empty cart raises ZeroDivisionError",
-                "explanation": "total([]) divides by len(items) which is 0.",
-                "fix": "Return 0 when items is empty.",
-                "evidence": [{"path": "cart.py", "revision": "head", "line": 2, "code": "return sum(items) / len(items)"}],
-            })
-            self.assertEqual(res, "accepted")
             res = await by_name["finish"].execute(sink=None, args={
-                "review": "Changes total() to compute an average.", "checked": ["Empty cart in `cart.py`: crashes"], "labels": ["bug"]})
+                "review": "Changes total() to compute an average.", "checked": ["Empty cart in `cart.py`: crashes"], "labels": ["bug"],
+                "comments": [{
+                    "path": "cart.py", "line": 2, "severity": "high", "title": "Empty cart raises ZeroDivisionError",
+                    "explanation": "total([]) divides by len(items) which is 0. Return 0 when items is empty."}]})
             self.assertEqual(res, "accepted")
             return {"output_text": "done", "tool_calls": [], "usage": {"total_tokens": 120}}
 
@@ -606,17 +598,10 @@ class InstantE2ERegressionTests(unittest.TestCase):
 
         async def first_review(model, system, data, tools, limits):
             by_name = {t.name: t for t in tools}
-            await by_name["report"].execute(sink=None, args={
-                "path": "cart.py",
-                "line": 2,
-                "severity": "high",
-                "happens": "ordinary",
-                "title": "ZeroDivisionError on empty cart",
-                "explanation": "Divides by len(items) == 0.",
-                "fix": "Guard empty items.",
-                "evidence": [{"path": "cart.py", "revision": "head", "line": 2, "code": "return sum(items) / len(items)"}],
-            })
-            await by_name["finish"].execute(sink=None, args={"review": "Computes average.", "checked": ["Empty cart in `cart.py`: crashes"]})
+            await by_name["finish"].execute(sink=None, args={"review": "Computes average.", "checked": ["Empty cart in `cart.py`: crashes"],
+                "comments": [{
+                    "path": "cart.py", "line": 2, "severity": "high", "title": "ZeroDivisionError on empty cart",
+                    "explanation": "Divides by len(items) == 0. Guard empty items."}]})
             return {"output_text": "done", "tool_calls": [], "usage": {}}
 
         with played(first_review):
@@ -674,7 +659,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
         (system, data, tools), = seen
         self.assertEqual(data["ask"]["request"], "Before I merge, @garmrr does this break old clients?")
         self.assertTrue(data["patches"])
-        self.assertLessEqual({"read_diff", "codemode", "report", "finish"}, tools)
+        self.assertLessEqual({"read_diff", "codemode", "finish"}, tools)
         self.assertIn("Your final message is posted as the reply", system)
         reply, = self.replies()
         self.assertTrue(reply.endswith("No, `cart.py:2` still takes a list."))
@@ -737,6 +722,20 @@ class InstantE2ERegressionTests(unittest.TestCase):
                 self.ask("@garmrr go over all of it again", f"ask-{complete}", agent)
         self.assertEqual([(bool(d["patches"]), d.get("reviewed_files", [])) for d in seen], [(True, []), (False, ["cart.py"])])
 
+    def test_e2e_a_bug_found_while_answering_is_posted_on_its_line(self):
+        async def agent(model, system, data, tools, limits):
+            by_name = {t.name: t for t in tools}
+            await by_name["finish"].execute(sink=None, args={"comments": [{
+                "path": "cart.py", "line": 2, "severity": "medium", "title": "Crashes when empty", "explanation": "len is 0."}]})
+            return {"output_text": "No, `cart.py:2` crashes.", "tool_calls": [], "usage": {}}
+
+        for n in range(2):
+            self.ask(f"@garmrr is it safe to call twice? {n}", f"ask-{n}", agent)
+        self.assertEqual([c["body"].split("\n")[0] for c in self.platform.diff_comments], ["**Crashes when empty**"])
+        self.assertEqual([r["state"] for r in self.platform.reviews], ["COMMENTED"])
+        self.assertEqual(len(self.replies()), 2)
+        self.assertFalse([c for c in self.platform.issue_comments if "garmrr-about" in c["body"]])
+
     def test_e2e_drafts_and_closed_pull_requests_get_answers_only(self):
         tools_seen = []
 
@@ -750,7 +749,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
         self.ask("@garmrr why did we do this?", "ask-2", agent)
         self.assertEqual(len(self.replies()), 2)
         for tools in tools_seen:
-            self.assertFalse(tools & {"report", "finish"})
+            self.assertFalse(tools & {"finish"})
 
     def test_e2e_multi_turn_thread_reply_preserves_reviewer_role(self):
         finding = self.platform.add_finding_comment(
@@ -925,7 +924,7 @@ class InstantE2ERegressionTests(unittest.TestCase):
         finding = self.platform.add_finding_comment(
             "cart.py",
             2,
-            f"ZeroDivisionError\n\n{presentation.chips({'severity': 'high'})}\n\nDivides by zero.",
+            f"ZeroDivisionError\n\n{presentation.chip({'severity': 'high'})}\n\nDivides by zero.",
             sha,
         )
         tid = f"PRRT_{finding['id']}"

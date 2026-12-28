@@ -2,7 +2,7 @@
 
 ## What & why
 
-Self-hosted GitHub App with one persistent Symphony agent per pull request. It works in an isolated Fly Sprite sandbox and reports only bugs backed by evidence. A wrong finding costs more trust than a missed one.
+Self-hosted GitHub App with one persistent Symphony agent per pull request. It works in an isolated Fly Sprite sandbox and decides itself how to look and what to say. A wrong finding costs more trust than a missed one.
 
 Flow: GitHub -> Cloudflare Worker -> Queue -> `POST /jobs` -> one Fly Sprite per PR -> posted review (a Durable Object holds the lease; GitHub is the durable record, every step must be idempotent, and losing the disk may cost the agent its memory but nothing else).
 
@@ -35,9 +35,10 @@ uvx ruff@0.14.9 check
 
 - Pull request code runs only inside the Sprite sandbox; nothing it returns is trusted.
 - Commits, commands and comments all wake the same agent through `wake`, with one prompt and one set of tools. Never add a second path for one of them.
+- The agent hands in its whole review once, through `finish`. Its tools check only what GitHub or safety needs. Trust the model with the rest.
 - Prompts hold job rules; profiles hold character/model/tools (repos may override profiles, never prompts).
 - Raise `VERSION` in `agent/version.py` when a change should make reviews different.
-- Limits live in `runs.yaml`; reaching one posts findings collected so far.
+- Limits live in `runs.yaml`; reaching one posts what the agent had handed in.
 - Use Conventional Commits (`fix(review): ...`); CI checks every non-merge commit. Never commit `.env` or `app.pem`. Commits carry only the person who asked for them as author.
 
 ## File names

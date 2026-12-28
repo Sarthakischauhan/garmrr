@@ -26,12 +26,9 @@ async def investigator(model, system, data, tools, limits, **runtime):
             assert row in await use("search_code", pattern="find_rate(")
         else:
             await use("bash", command="grep -rn 'find_rate(' .")
-        finding = dict(path="billing/rates.py", line=11, severity="high", happens="ordinary", title="Every invoice now fails with a TypeError", explanation="invoice_total multiplies the result of find_rate, which is now a tuple.", fix="Return the rate alone and add a separate currency lookup.", evidence=[{"path": "billing/invoice.py", "revision": "head", "line": int(row.split(":")[1]),
-                          "code": row.split(": ", 1)[1]}])
-        if "bash" in names:
-            refused = await use("report", **finding, test={"command": "python -m unittest discover -s tests"})
-            assert refused.startswith("refused: inconclusive"), refused
-        assert await use("report", **finding) == "accepted"
+        assert await use("finish", review="Returns the currency too.", checked=["Callers: invoice_total breaks"], comments=[dict(
+            path="billing/rates.py", line=11, severity="high", title="Every invoice now fails with a TypeError",
+            explanation="invoice_total multiplies the result of find_rate, which is now a tuple.")]) == "accepted"
     usage = {"prompt_tokens": 1000, "completion_tokens": 200, "reasoning_tokens": 0, "total_tokens": 1200}
     return {"output_text": "find_rate returns a tuple.", "tool_calls": calls, "usage": usage}
 
@@ -54,8 +51,8 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual([c["mode"] for c in case["coverage"]], ["tools"])
 
 
-class ProofInDocker(unittest.IsolatedAsyncioTestCase):
-    async def test_in_process_agent_runs_proofs_in_a_sandbox(self):
+class ReviewInDocker(unittest.IsolatedAsyncioTestCase):
+    async def test_the_agent_looks_around_in_a_container(self):
         case = json.loads(Path("evals/cases/py-return-contract-caller.json").read_text())
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
@@ -70,5 +67,5 @@ class ProofInDocker(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["session"]["model"], "openai:gpt-5.4-mini")
             self.assertEqual(len(result["comments"]), 1)
             commands = [call.args for call in docker.await_args_list]
-            self.assertEqual([c[0] for c in commands], ["run", "exec", "exec", "rm", "run", "exec", *["exec"] * 2, "rm"])
-            self.assertTrue(any("unittest discover" in part for part in commands[6]))
+            self.assertEqual([c[0] for c in commands], ["run", "exec", "exec", "rm"])
+            self.assertTrue(any("grep -rn" in part for part in commands[2]))

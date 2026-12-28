@@ -51,23 +51,6 @@ class Sprite:
         if (await self.box.get_network_policy()).rules != rules.rules:
             raise RuntimeError("Sprite network policy was not confirmed")
 
-    async def checkpoint(self):
-        await self.run("sync")
-        comment = "garmrr-" + uuid.uuid4().hex
-        raise_errors(await self.box.create_checkpoint(comment))
-        found = [c.id for c in await self.box.list_checkpoints() if c.comment == comment]
-        if not found:
-            raise RuntimeError("Sprite checkpoint was not saved")
-        return found[0]
-
-    async def restore(self, checkpoint, timeout):
-        raise_errors(await self.box.restore_checkpoint(checkpoint, timeout=timeout))
-
-
-def raise_errors(messages):
-    if any(message.type == "error" for message in messages):
-        raise RuntimeError("Sprite checkpoint operation failed")
-
 
 @asynccontextmanager
 async def create_sprite(seconds):

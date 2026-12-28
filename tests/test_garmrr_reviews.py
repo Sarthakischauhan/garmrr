@@ -56,7 +56,7 @@ class Watching(unittest.TestCase):
     def test_it_waits_while_a_review_is_missing_running_or_out_of_date(self):
         self.assertIsNone(look()["code"])
         self.assertIsNone(look(said(overview(sha=OLD)))["code"])
-        seen = look(said(presentation.started(HEAD, overview(), [FINDING])), threads=[thread()])
+        seen = look(said(presentation.started(HEAD, overview())), threads=[thread()])
         self.assertEqual((seen["code"], seen["running"]), (None, True))
         self.assertEqual(seen["bugs"]["https://github.com/r1"], ("cart.py:2", "**Empty carts crash**\n\nmean() gets no items."))
         self.assertFalse(look(said(presentation.started(OLD, "")))["running"])

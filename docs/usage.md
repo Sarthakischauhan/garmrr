@@ -45,7 +45,7 @@ Mention `@garmrr` anywhere in a comment, or reply to one of its findings. It wor
 | `@garmrr check the retries again` | Checks that part, posts any bug on its line and tells you how it went |
 | `@garmrr can you go over all of this again` | Reviews the whole pull request and updates the verdict |
 
-It is the same agent that reviews, and it remembers its earlier work on the pull request for 30 days. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still reports a bug that it comes across on an open pull request.
+It is the same agent that reviews, and it remembers its earlier work on the pull request for 30 days. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still comments on a bug that it comes across on an open pull request.
 
 - You can add to a request or correct it while garmrr works, also during an automatic review. It takes that into account from its next step, and answers everything in one reply. A question in another thread waits for its own turn.
 - It reads the last 12 comments by the team and itself, so "that" and "why?" work.
@@ -91,7 +91,7 @@ The file can be up to 12 KB. A mistake in it stops the review.
 
 ## Profiles
 
-A profile says who reviews. garmrr brings three: `reviewer` leads, `scout` reads large areas and `skeptic` tries to refute a finding. Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one replaces it.
+A profile says who reviews. garmrr brings two: `reviewer` leads and `scout` reads large areas. Add your own in `.agents/profiles/` on the base branch, one YAML file each. A file with the name of a built-in one replaces it.
 
 ```yaml
 # .agents/profiles/migrations.yaml
@@ -115,7 +115,7 @@ The reviewer sees the description of each profile and decides whether it needs h
 | `model` | Such as `openai:gpt-5.4`. Used only if whoever runs garmrr lists it under `profile_models` in the [run policy](architecture.md#run-policy) |
 | `name` | Optional. Must match the file name |
 
-- A profile adds to the rules of a review and cannot remove them. What counts as a bug, the evidence and the verdict stay the same.
+- A profile adds to the rules of a review and cannot remove them. What counts as a bug and the verdict stay the same.
 - The base branch decides, so a pull request that edits a profile is still reviewed by the old one.
 - A file with a mistake is left out. So is a second file with the same name (`sql.yaml` and `sql.yml`) and any after the first 20. The details say why, and that review does not approve.
 - A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort`, `skills` and `mcp` yet.
@@ -154,11 +154,7 @@ Then a profile names the ones it needs: `mcp: [sentry]`. No other profile can ca
 - The text of a pull request can try to make the agent send something to a server. Set up only servers that may see your code.
 - Only servers over HTTPS work, without a sign-in page. A server that does not answer within a minute is skipped and the review goes on.
 
-### Which profile drove a finding
-
-If a helper raised a bug, or confirmed one that its profile is there to judge, the finding carries the name of its profile, such as **product profile**. So does its row in the overview. **About this review** names every profile that was asked, also when nothing came of it, and `helper` for one without a profile.
-
-The reviewer names the profile. garmrr shows it only if that profile answered during this review and its answer names the file of the finding or of its evidence. Otherwise the finding is posted without it. A finding without a profile is the reviewer's own.
+**About this review** names every profile that was asked, and `helper` for one without a profile.
 
 ## Verdicts and labels
 
@@ -169,7 +165,7 @@ Every review says whether the pull request looks safe to merge. Fixed rules deci
 | All clear, safe to merge | Every changed file was reviewed with repository tools and no finding is open | Approves with `"approve": true` |
 | Open bugs, your call | Only medium findings are open | Comment |
 | Open bugs to fix before merging | A high finding is open | Requests changes with `"block": true` |
-| Some of this went unchecked | Files were excluded or skipped, a limit was hit, tools were unavailable or a finding could not be confirmed. A changed binary other than an image counts as skipped | Comment |
+| Some of this went unchecked | Files were excluded or skipped, a limit was hit, or tools were unavailable. A changed binary other than an image counts as skipped | Comment |
 
 **Open findings** count until they are closed. garmrr checks them again on every new commit and closes one as:
 
@@ -188,12 +184,12 @@ After an incomplete review, `/garmrr full` checks everything again.
 
 ## What a review looks like
 
-- **One overview comment**, edited by every review: the verdict, a short text, what garmrr checked and what it found, and every open finding. **Could not confirm** names up to two possible bugs that garmrr could neither back up nor rule out. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
+- **One overview comment**, edited by every review: the verdict, a short text, what garmrr checked and what it found, and every open finding. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
   - Tokens and cost cover that one review, helpers included. Thinking counts as output.
   - The cost is an estimate from the list prices that ship with Symphony, not your bill. It leaves out sandboxes and model calls that were cut off and tried again. A model without a known price, such as one behind a gateway, shows tokens only.
-- **One comment per finding**, posted while the review is still running, as soon as garmrr has checked its evidence and run its test. The overview lists the new ones so far, and the verdict follows at the end. It sits on the changed line, with its severity, the model that found it and, if a helper drove it, the [profile](#profiles). **Reproduced** means a test passed on the old code and failed on the new.
-- **A suggestion you can commit** when the fix fits in up to 20 added lines. If the bug was reproduced, the test is run again with the fix. **Fix tested** means it passed, and a suggestion that fails is not posted.
-- **A new review** only for an approval, a block or a finding that GitHub refused during the review.
+- **One comment per finding**, all posted when the review is done. Each sits on the changed line, with its severity and the model that found it.
+- **A suggestion you can commit** when the fix fits in up to 20 added lines. garmrr does not test it.
+- **A GitHub review** carries new comments, an approval or a block.
 
 ## For coding agents
 

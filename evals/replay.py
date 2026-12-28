@@ -34,7 +34,7 @@ from garmrr.server.models.config import GUIDANCE
 from garmrr.server.settings import Settings
 
 SOURCES = {"handmade", "cr-bench", "swe-prbench", "symphony", "garmrr"}
-KEPT = ("path", "line", "side", "start_line", "body", "proven")
+KEPT = ("path", "line", "side", "start_line", "body")
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -184,7 +184,7 @@ async def review_case(case, args, root):
             log += tape.records
             result["summary"].append(report["summary"])
             result["skipped"] += report.get("unread") or []
-            result.update({name: [report[name]] for name in ("coverage", "rejected") if name in report})
+            result.update({name: [report[name]] for name in ("coverage",) if name in report})
             result["findings"] = [{k: c[k] for k in KEPT if k in c} for c in rank(report["comments"])]
     except Exception as error:
         result["error"] = f"{type(error).__name__}: {error}"[:500]

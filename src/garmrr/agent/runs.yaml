@@ -26,4 +26,4 @@ sandbox:
   commands: null
   lifetime_seconds: 2400  # One Docker container. Longer than review_seconds, so it lasts the whole review.
   workspace_seconds: 3600  # One hosted Sprite covers the whole pull request
-  command_seconds: 60  # One command of the agent, or one of the four runs behind a proof
+  command_seconds: 60  # One command of the agent

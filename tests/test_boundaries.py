@@ -23,11 +23,9 @@ git("init"), open("a.py", "w").write("x = 1\\n"), git("add", "."), git("commit",
 
 async def play(model, system, data, tools, config):
     calls = {tool.name: tool for tool in tools}
-    answer = await calls["report"].execute(sink=None, args=dict(path="a.py", line=1, side="head", severity="high", happens="ordinary", title="x is zero now",
-                                explanation="Callers divide by it.", fix="Keep 1.",
-                                evidence=[dict(path="a.py", revision="head", line=1, code="x = 0")]))
+    answer = await calls["finish"].execute(sink=None, args=dict(review="Sets x to zero.", checked=["Callers: divide by it"], comments=[dict(
+        path="a.py", line=1, severity="high", title="x is zero now", explanation="Callers divide by it. Keep 1.")]))
     assert answer == "accepted", answer
-    await calls["finish"].execute(sink=None, args=dict(review="Sets x to zero."))
     return dict(output_text="done")
 
 import contextlib, io, json

@@ -20,6 +20,12 @@ async def announce(target):
     return target.overview
 
 
+async def comment(target, comments):
+    await coordinator.guard()
+    target.pull.review(dict(commit_id=target.sha, event="COMMENT", comments=[
+        presentation.inline(c, Settings.load().edge) for c in comments]), [])
+
+
 async def post(target, comments, settled, event, body, labels):
     pull = target.pull
     await coordinator.guard()
@@ -39,7 +45,7 @@ async def post(target, comments, settled, event, body, labels):
 
 def show(comments, body, outcome):
     for c in comments:
-        finding = {k: c.get(k) for k in ("path", "line", "severity", "proven", "tested", "body", "profile")}
+        finding = {k: c.get(k) for k in ("path", "line", "severity", "body")}
         print("dry run finding", json.dumps(finding, ensure_ascii=False), flush=True)
     print("dry run overview", body, sep="\n", flush=True)
     print("dry run verdict", json.dumps(outcome), flush=True)

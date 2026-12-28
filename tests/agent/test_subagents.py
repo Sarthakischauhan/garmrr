@@ -60,7 +60,7 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         config.write_text(policy)
         self.models, registry, self.log = Models(**scripts), ModelRegistry(), io.StringIO()
         registry.register("fake", self.models)
-        named = {n: Profile(n, f"I am {n}.", f"About {n}", **(profiles or {}).get(n, {})) for n in BUNDLED}
+        named = {n: Profile(n, f"I am {n}.", f"About {n}", **(profiles or {}).get(n, {})) for n in (*BUNDLED, "product")}
         pr = dict(title="t", state="open", draft=False, ask=ask, profiles=named, skills=skills, snapshot={"head": "r/head", "base": "r/base"})
         with patch("core_ai.build_default_registry", return_value=registry), contextlib.redirect_stderr(self.log), \
                 patch.dict(os.environ, GARMRR_RUN_CONFIG=str(config)):
@@ -70,24 +70,24 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         messages = [s for s in self.models.seen if s["name"] == "reviewer"][turn]["messages"]
         return [m["content"] for m in messages if m["role"] == "tool"]
 
-    async def test_helpers_look_around_and_only_the_reviewer_reports(self):
+    async def test_helpers_look_around_and_only_the_reviewer_finishes(self):
         report = await self.review(
             reviewer=[[("spawn_agent", dict(profile="scout", prompt="Who uses x?", background=False)),
-                       ("spawn_agent", dict(profile="skeptic", prompt="Is x wrong?", background=False))],
+                       ("spawn_agent", dict(profile="product", prompt="Does x fit?", background=False))],
                       [("finish", dict(review="Sets x to 2."))], "Changes x."],
-            scout=[[("read_diff", dict(path="big.py"))], "Nobody."], skeptic=["wrong"],
-            profiles=dict(skeptic=dict(effort="high", tools=("read_file",), model="fake:huge")))
-        lead, scout, skeptic = (next(s for s in self.models.seen if s["name"] == n) for n in ("reviewer", "scout", "skeptic"))
-        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "report", "finish", "spawn_agent", "message_agent"])
+            scout=[[("read_diff", dict(path="big.py"))], "Nobody."], product=["it fits"],
+            profiles=dict(product=dict(effort="high", tools=("read_file",), model="fake:huge")))
+        lead, scout, product = (next(s for s in self.models.seen if s["name"] == n) for n in ("reviewer", "scout", "product"))
+        self.assertEqual(lead["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff", "finish", "spawn_agent", "message_agent"])
         self.assertEqual(scout["tools"], ["read_file", "search_code", "git_history", "codemode", "read_diff"])
-        self.assertEqual(skeptic["tools"], ["read_file", "read_diff"])
-        self.assertEqual((skeptic["options"].get("reasoning_effort"), scout["options"].get("reasoning_effort")), ("high", None))
-        self.assertTrue(skeptic["model"].endswith("lead"))
+        self.assertEqual(product["tools"], ["read_file", "read_diff"])
+        self.assertEqual((product["options"].get("reasoning_effort"), scout["options"].get("reasoning_effort")), ("high", None))
+        self.assertTrue(product["model"].endswith("lead"))
         self.assertIn("untrusted data", scout["messages"][0]["content"])
         self.assertEqual(scout["messages"][1]["content"], "Who uses x?")
-        self.assertEqual(sorted(self.said(1)), ["Subagent child completed.\n\nNobody.", "Subagent child completed.\n\nwrong"])
+        self.assertEqual(sorted(self.said(1)), ["Subagent child completed.\n\nNobody.", "Subagent child completed.\n\nit fits"])
         self.assertEqual((report["review"], report["unread"]), ("Sets x to 2.", []))
-        self.assertEqual({h["profile"]: h["usage"]["total_tokens"] for h in report["session"]["helpers"]}, {"scout": 22, "skeptic": 11})
+        self.assertEqual({h["profile"]: h["usage"]["total_tokens"] for h in report["session"]["helpers"]}, {"scout": 22, "product": 11})
         self.assertEqual({h["model"] for h in report["session"]["helpers"]}, {"fake:lead"})
         self.assertRegex(self.log.getvalue(), r"session \w+ scout tool read_diff success")
         self.assertEqual(self.log.getvalue().count("tool read_diff"), 1)
@@ -116,7 +116,7 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
             helper=[[("read_file", dict(path="cart.py"))], "Only cart.py."])
         lead = [s for s in self.models.seen if s["name"] == "reviewer"]
         self.assertIn("Only cart.py.", lead[-1]["messages"][-1]["content"])
-        self.assertLessEqual({"search_code", "codemode", "spawn_agent", "message_agent", "report", "finish"}, set(lead[0]["tools"]))
+        self.assertLessEqual({"search_code", "codemode", "spawn_agent", "message_agent", "finish"}, set(lead[0]["tools"]))
         self.assertEqual(json.loads(lead[0]["messages"][1]["content"])["ask"]["request"], "Who relies on x?")
         self.assertEqual((report["reply"], report["review"], report["finished"]),
                          ("Nobody does, `cart.py:1` is the only place.", None, False))
@@ -182,7 +182,7 @@ class SubagentTests(unittest.IsolatedAsyncioTestCase):
         await self.review(reviewer=[[("spawn_agent", dict(prompt="x", model_id="fake:huge", background=False)),
                                      ("spawn_agent", dict(prompt="x", profile="nobody", background=False))], "Done."], helper=["ok"])
         self.assertTrue(next(s for s in self.models.seen if s["name"] == "helper")["model"].endswith("lead"))
-        self.assertIn("profile must be one of scout, skeptic, or left out", self.said(1)[1])
+        self.assertIn("profile must be one of scout, product, or left out", self.said(1)[1])
 
     async def test_every_profile_opens_its_own_skills_only(self):
         audit = Skill("audit", "How to audit", "Follow the input.", ".agents/skills/audit")
@@ -203,9 +203,9 @@ tasks = [spawn_agent(profile='scout', prompt=f'Read {n}', background=False) for 
 found = await asyncio.gather(read_diff(path='big.py'), *tasks)
 print(len(found[0]) > 900, [text[-2:] for text in found if text.startswith('Subagent')], sum('no helpers left' in text for text in found))"""
         report = await self.review("{subagents: 2, worker: {patch_chars: 100}}", scout=["ok"], reviewer=[
-            [("codemode", dict(code=code))], [("codemode", dict(code="await report(path='cart.py')"))], "Done."])
+            [("codemode", dict(code=code))], [("codemode", dict(code="await finish(review='x')"))], "Done."])
         self.assertEqual(self.said(1), ["True ['ok', 'ok'] 1\n"])
-        self.assertIn("name 'report' is not defined", self.said(2)[1])
+        self.assertIn("name 'finish' is not defined", self.said(2)[1])
         self.assertEqual(([h["profile"] for h in report["session"]["helpers"]], report["unread"]), (["scout", "scout"], []))
         self.assertRegex(self.log.getvalue(), r"tool spawn_agent success[^$]*tool codemode success")
 
@@ -224,19 +224,6 @@ print(len(found[0]) > 900, [text[-2:] for text in found if text.startswith('Suba
         self.assertIn("'mcp' is not registered", self.said(1)[0])
         answer = [s for s in self.models.seen if s["name"] == "scout"][1]["messages"][-1]["content"]
         self.assertRegex(answer, r"^error: docs is not available \(\w+\)\. Go on without it error: server must be one of docs")
-
-    async def test_only_a_profile_that_pointed_at_the_code_gets_the_credit(self):
-        bug = dict(path="cart.py", line=1, severity="medium", happens="ordinary", explanation="It is.", fix="Undo it.",
-                   evidence=[dict(path="cart.py", revision="head", line=1, code="x = 2")])
-        titles = {"Raised": "scout", "Vague": "skeptic", "Unknown": "nobody", "Own": "reviewer"}
-        report = await self.review(
-            reviewer=[[("report", dict(bug, title="Early", driven_by="scout"))],
-                      [("spawn_agent", dict(profile="scout", prompt="a", background=False)), ("spawn_agent", dict(profile="skeptic", prompt="b", background=False))],
-                      [("report", dict(bug, title=title, driven_by=who)) for title, who in titles.items()], "Done."],
-            scout=["Wrong in cart.py."], skeptic=["`old/cart.py`, big-cart.py and cart.pyi look wrong"])
-        self.assertEqual({c["body"].split("**")[1]: c["profile"] for c in report["comments"]},
-                         {"Early": None, "Raised": "scout", "Vague": None, "Unknown": None, "Own": None})
-        self.assertEqual(report["rejected"], [])
 
     async def test_an_allowed_model_is_used(self):
         report = await self.review("profile_models: ['fake:huge']", reviewer=[[("spawn_agent", dict(profile="scout", prompt="x", background=False))], "Done."],

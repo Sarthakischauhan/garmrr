@@ -9,8 +9,7 @@ from garmrr.agent.session import select
 from garmrr.agent.tools.finish import MOST_LABELS
 from garmrr.server.models import presentation, verdict
 from garmrr.server.services import brief, posting, session
-from garmrr.server.services.feedback import still_open
-from garmrr.server.services.live import Live, key, unseen
+from garmrr.server.services.feedback import still_open, unseen
 from garmrr.server.settings import Settings
 
 
@@ -25,19 +24,19 @@ async def run(target, config, record, since, full):
     if publish and chosen and target.commits:
         target = replace(target, overview=await posting.announce(target))
     pr = brief.agent_input(target, config, record["id"], chosen, since, known)
-    live = Live(target if target.commits else replace(target, overview=None)) if publish else None
     machine, whole_code = brief.open_source(target, pr, [*chosen, *known])
     async with machine as sandbox:
         results = session.Result(review=pr["so_far"])
         if chosen or target.ask:
-            results = await session.review(pr, chosen, record, sandbox, started, live and live.post, target.listen, target.memory)
-    if not target.commits and not results.review:
-        record.update(status="answered", published=len(live.posted) if live else 0)
-        return results
+            results = await session.review(pr, chosen, record, sandbox, started, target.listen, target.memory)
     comments = rank(results.comments)
     if publish and comments:
-        new = unseen(pull, comments)
-        comments = [c for c in comments if key(c) in live.posted or c in new]
+        comments = unseen(pull, comments)
+    if not target.commits and not results.review:
+        if publish and comments:
+            await posting.comment(target, comments)
+        record.update(status="answered", published=len(comments) if publish else 0)
+        return results
     current = pull.fetch()
     if current["head"]["sha"] != sha or current["state"] != "open" or current["draft"]:
         record["status"] = "stale"
@@ -45,12 +44,12 @@ async def run(target, config, record, since, full):
 
     reviewed = results.reviewed if chosen or not target.ask else len(known)
     skipped += results.unread + max(0, current.get("changed_files", len(files)) - len(files))
-    incomplete = bool(skipped or results.warnings or results.unsettled)
+    incomplete = bool(skipped or results.warnings)
     patchy = bool(since and since not in earlier)
     complete = bool(reviewed and whole_code and not (incomplete or excluded or patchy))
     verdicts = {s["id"]: s for s in results.settled}
     settled = [explained(pull, sha, dict(f, **verdicts[f["id"]])) for f in pr["open_findings"] if f["id"] in verdicts]
-    gone = {f["comment"] for f in settled} | set(live.posted.values() if live else ())
+    gone = {f["comment"] for f in settled}
     before = still_open(pull, pr)
     if before is not None:
         before = [f for f in before if f["comment"] not in gone]
@@ -65,17 +64,16 @@ async def run(target, config, record, since, full):
         sha, since if chosen else None, reviewed, warnings=sorted(results.warnings), skipped=skipped, excluded=excluded,
         images=sum(f["patch"].startswith(UNOPENED) for f in chosen),
         patches_only=(chosen or target.ask) and not whole_code, patchy=patchy, known=before is not None,
-        helped=presentation.asked(results.helpers, comments), spent=results.spent)
+        helped=presentation.asked(results.helpers), spent=results.spent)
     body = presentation.overview(
         target.marker + verdict.COMPLETE * complete, decision, rank(comments + (before or [])),
         results.review, notes, results.model, reviewed, before is not None, Settings.load().edge,
-        settled and presentation.closed(settled, pr["html_url"]), presentation.unconfirmed(results.unsettled))
+        settled and presentation.closed(settled, pr["html_url"]))
     if not publish:
         posting.show(comments, body, dict(
             verdict=decision, event=event, labels=labels, settled=results.settled))
     elif chosen or skipped or target.ask:
-        rest = [c for c in comments if key(c) not in live.posted]
-        event, labels = await posting.post(target, rest, settled, event, body, labels)
+        event, labels = await posting.post(target, comments, settled, event, body, labels)
         record.update(status="published", published=len(comments), event=event, labels=labels)
     print(pull.path, sha[:8], len(comments), "findings", "live" if publish else "dry run", flush=True)
     target.store.complete((target.key, target.run_id), target.scope, sha)

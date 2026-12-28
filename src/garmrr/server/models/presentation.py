@@ -11,9 +11,8 @@ from garmrr.agent.models.text import guard, redact
 ABOUT = "<!-- garmrr-about -->", "<!-- /garmrr-about -->"
 STARTED = "<!-- garmrr-started -->", "<!-- /garmrr-started -->"
 CHIPS = "https://raw.githubusercontent.com/Sarthakischauhan/garmrr/main/assets/chips/"
-LABELS = {"high": "High", "medium": "Medium", "reproduced": "Reproduced", "fix-tested": "Fix tested"}
+LABELS = {"high": "High", "medium": "Medium"}
 CHIP_LINE = re.compile(rf'^<img src="{re.escape(CHIPS)}.*$\n?', re.M)
-PROFILE_CHIP = re.compile(r'(?:alt="|<kbd>)([A-Za-z0-9_-]+) profile["<]')
 OLD_TAGS = {"high": "**High**", "medium": "**Medium**", "reproduced": "🎾 Reproduced", "fix-tested": "🦴 Fix tested"}
 OLD_LINE = re.compile(rf"^(?:(?:{'|'.join(map(re.escape, OLD_TAGS.values()))})(?: · |$))+$\n?", re.M)
 OLD_MODEL = re.compile(r"\n*<sub>Sniffed out by .*</sub>\s*\Z")
@@ -21,7 +20,7 @@ SAME_MAKER = {"gemini": "google", "grok": "xai", "x-ai": "xai"}
 DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
-ANSWER, QUOTE, MOST_UNCONFIRMED = 4000, 500, 2
+ANSWER, QUOTE = 4000, 500
 GAVE_UP = "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it."
 
 BLOCKED = "Fix the high findings before merging."
@@ -105,17 +104,9 @@ def closed(findings, url):
     return "\n".join(["**Closed since the last review**", "", "| Finding | Result | Why |", "| --- | --- | --- |", *rows])
 
 
-def unconfirmed(findings):
-    if not findings:
-        return None
-    rows = [f"- {f['title']} (`{f['path'].replace('`', '')}`)" for f in findings[:MOST_UNCONFIRMED]]
-    more = len(findings) - len(rows)
-    return "\n".join(["**Could not confirm**, so worth a look:", "", *rows, *([f"- And {more} more"] if more else [])])
-
-
-def chips(finding):
-    names = [finding.get("severity"), finding.get("proven") and "reproduced", finding.get("tested") and "fix-tested"]
-    return " ".join(f'<img src="{CHIPS}{n}.svg" alt="{LABELS[n]}" height="20">' for n in names if n in LABELS)
+def chip(finding):
+    name = finding.get("severity")
+    return f'<img src="{CHIPS}{name}.svg" alt="{LABELS[name]}" height="20">' if name in LABELS else ""
 
 
 def model_chip(model, edge):
@@ -128,12 +119,6 @@ def model_chip(model, edge):
     return f"<kbd>{escape(short)}{gateway}</kbd>"
 
 
-def profile_chip(name, edge):
-    if edge:
-        return f'<img src="{edge}/chips/profile/{name}.svg" alt="{name} profile" height="20">'
-    return f"<kbd>{name} profile</kbd>"
-
-
 def plain(body):
     for extra in (CHIP_LINE, OLD_MODEL, OLD_LINE):
         body = extra.sub("", body or "")
@@ -143,15 +128,12 @@ def plain(body):
 def posted(path, line, body):
     shown = "".join(m[0] for pattern in (CHIP_LINE, OLD_LINE) if (m := pattern.search(body or "")))
     has = {name: f"{CHIPS}{name}.svg" in shown or OLD_TAGS[name] in shown for name in LABELS}
-    driver = PROFILE_CHIP.search(shown)
-    return dict(path=path, line=line, body=plain(body), severity=next((s for s in ("high", "medium") if has[s]), None),
-                proven=has["reproduced"], tested=has["fix-tested"], profile=driver and driver[1])
+    return dict(path=path, line=line, body=plain(body), severity=next((s for s in LABELS if has[s]), None))
 
 
 def inline(finding, edge=None):
     title, _, rest = finding["body"].partition("\n\n")
-    row = " ".join(filter(None, (chips(finding), finding.get("profile") and profile_chip(finding["profile"], edge),
-                                 finding.get("model") and model_chip(finding["model"], edge))))
+    row = " ".join(filter(None, (chip(finding), finding.get("model") and model_chip(finding["model"], edge))))
     body = "\n\n".join(filter(None, (title, row, rest)))
     if finding["line"] is None:
         return dict(path=finding["path"], subject_type="file", body=body)
@@ -183,12 +165,8 @@ def title(finding):
     return finding["body"].partition("\n")[0].strip("*")
 
 
-def driver(finding):
-    return f"<br><sub>{finding['profile']} profile</sub>" if finding.get("profile") else ""
-
-
 def table(findings):
-    rows = [f"| {chips({'severity': f['severity']})} | {cell(title(f))}{driver(f)} "
+    rows = [f"| {chip(f)} | {cell(title(f))} "
             f"| `{cell(f['path'].replace('`', ''))}{'' if f['line'] is None else ':' + str(f['line'])}` |" for f in findings]
     return "\n".join(["| | Bug | Where |", "| --- | --- | --- |", *rows])
 
@@ -208,11 +186,8 @@ def about(body):
     return found and found[1]
 
 
-def asked(profiles, findings):
-    drove = [f.get("profile") for f in findings]
-    said = [f"`{name}`" + (f" (drove {count(drove.count(name), 'finding')})" if name in drove else "")
-            for name in dict.fromkeys(profiles)]
-    return f"The reviewer asked {', '.join(said)}" if said else None
+def asked(profiles):
+    return f"The reviewer asked {', '.join(f'`{name}`' for name in dict.fromkeys(profiles))}" if profiles else None
 
 
 def used(spent):
@@ -233,22 +208,20 @@ def notes(sha, since, reviewed, warnings, skipped, excluded, images, patches_onl
     ) if applies)]
 
 
-def started(sha, shown, found=()):
+def started(sha, shown):
     earlier = shown.rpartition(STARTED[1])[2].strip()
     result = "The result below is from an earlier review." if earlier else "The result will replace this comment."
-    so_far = [f"\n{count(len(found), 'new bug')} so far:\n\n{table(found)}\n"] if found else []
-    notice = "\n".join([STARTED[0], f"🐾 **Garmr started reviewing `{sha[:7]}`.** {result}", *so_far, STARTED[1]])
+    notice = "\n".join([STARTED[0], f"🐾 **Garmr started reviewing `{sha[:7]}`.** {result}", STARTED[1]])
     return "\n\n".join(filter(None, [notice, earlier]))
 
 
-def overview(marker, verdict, findings, review, details, model=None, reviewed=0, known=True, edge=None, done=None, doubts=None):
+def overview(marker, verdict, findings, review, details, model=None, reviewed=0, known=True, edge=None, done=None):
     details = [*details, *([SETTLE, TREATS] if findings else [])]
     return "\n\n".join(filter(None, [
         f"{marker}\n## 🐾 {headline(verdict, findings, reviewed, known)}",
         review and "\n".join([ABOUT[0], review, ABOUT[1]]),
         findings and table(findings),
         done,
-        doubts,
         fold(" ".join(filter(None, ("About this review", model and model_chip(model, edge)))),
              "\n".join(f"- {n}" for n in details)),
     ]))

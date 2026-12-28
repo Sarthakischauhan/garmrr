@@ -65,6 +65,6 @@ class Inert(unittest.TestCase):
                        fix="Use <=", suggestion="if a <= b:  # @x")
         self.assertEqual(
             comment(finding, {("a.py", 1, "RIGHT"): 1})["body"],
-            "**Fails when a &lt; b**\n\nSeen in `@run`\n\nUse &lt;=\n\n```suggestion\nif a <= b:  # @x\n```")
+            "**Fails when a &lt; b**\n\nSeen in `@run`\n\n```suggestion\nif a <= b:  # @x\n```")
         self.assertEqual(summarize("Adds @cache"), "Adds `@cache`")
         self.assertEqual(summarize(None), "Summary unavailable.")

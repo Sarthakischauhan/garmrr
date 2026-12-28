@@ -7,7 +7,7 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 1. GitHub calls the Cloudflare Worker, which checks the signature and puts the event on a Queue. The Queue delivers it to `/jobs` on garmrr with a second signature.
 2. garmrr claims a 90-second lease for the pull request from a Durable Object and renews it while it works. Only one job per PR runs at a time. A job gets three attempts, or one if the model account is out of quota. Then garmrr says so in a comment on the pull request. See [failure behavior](render.md#failure-behavior-and-limits).
 3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) with their skills from the base branch. It prepares the code when `REPO_TOOLS=true`.
-4. The pull request's agent wakes up with [what it remembers](#what-the-agent-remembers) and one message that says what is new: commits to review, something a person asked, or both. It decides itself what to open, run and test. It calls `report` for each bug. `report` checks the changed line, the quoted evidence and earlier comments, and runs the test if there is one. A bug that takes a crash or unlucky timing is medium unless a test reproduced it. A refusal goes back to the agent, which corrects the finding or withdraws it with a reason. `finish` is refused while one is open, and a review that ends with one is never "safe". Refusals are stored in the run report. `finish` hands in the text, the labels, the earlier findings to close and notes for the agent itself. If someone asked something, the last message of the agent is the reply.
+4. The pull request's agent wakes up with [what it remembers](#what-the-agent-remembers) and one message that says what is new: commits to review, something a person asked, or both. It decides itself what to open, run and test. When it has made up its mind it calls `finish` with everything at once: the text, a comment for each bug, the labels, the earlier findings to close and notes for itself. Calling it again replaces that. garmrr only checks what GitHub needs: that each comment sits on a changed line and is not one it already made. If someone asked something, the last message of the agent is the reply.
 5. garmrr filters exact repeats, ranks high severity first and publishes every eligible finding. It checks the head before publication. A running model call can finish after a push. GitHub writes and SQLite commits are separate, so the bot checks for an existing review marker on retry.
 
 ## What the agent remembers
@@ -15,7 +15,7 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 There is one agent for each pull request. Commits, commands and comments all wake it the same way, with the same prompt and tools. Only the message differs.
 
 - **File:** each pull request has one JSONL file in `SESSION_DIR` (`/data/sessions` in Docker). Every message is added as a line after each turn, so a run that a push, a limit or a crash cut short is kept too. It can contain source, comments and tool output. A file that nobody used for 30 days is deleted.
-- **Context:** the next time, Symphony starts the session from that file, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said, each report with its refusal, what it closed and why, and the notes it left in `finish`. At most `worker.memory_chars` come back, newest first.
+- **Context:** the next time, Symphony starts the session from that file, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said and what it handed in: its comments, what it closed and why, and its notes. At most `worker.memory_chars` come back, newest first.
 - **Sandbox:** new every time. Nothing is kept in it.
 
 Conclusions belong to the commit they were made on, which the file names each time. Without the file the agent still works, it only starts from nothing. Dry runs do not remember.
@@ -31,8 +31,8 @@ Set `REPO_TOOLS=true` to let the reviewer look beyond the patch. How it does tha
 Either way:
 
 - The message that wakes it holds every diff it has not reviewed yet, up to 800,000 characters (`worker.patch_chars`), and lists the files that did not fit and those it reviewed before. `read_diff` shows the numbered diff of one file. A file whose diff was not opened to the end counts as skipped, so the pull request cannot be approved.
-- `spawn_agent` and `message_agent` are Symphony's own subagents. The reviewer briefs a helper on anything it likes, with or without a [profile](usage.md#profiles), waits for it or carries on, and can write to it again. A helper has its own context and the same tools, except `report`, `finish` and these two. It gets half of the time that is left, and none outlives the review. The reviewer decides whether to ask, up to six times (`subagents`).
-- `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `report` or `finish`.
+- `spawn_agent` and `message_agent` are Symphony's own subagents. The reviewer briefs a helper on anything it likes, with or without a [profile](usage.md#profiles), waits for it or carries on, and can write to it again. A helper has its own context and the same tools, except `finish` and these two. It gets half of the time that is left, and none outlives the review. The reviewer decides whether to ask, up to six times (`subagents`).
+- `codemode` runs a Python script that the agent wrote, with its other tools as functions, so that it can loop over files, start several helpers at once and read only the result. The agent decides whether to write one. The script runs in [Monty](https://github.com/pydantic/monty) inside garmrr, not in the sandbox, where pull request code could forge its calls. It has no files, network or packages, 10 seconds of its own running time and 64 calls. Its `bash` calls run in the sandbox as usual, `subagents` counts the helpers it starts, and it cannot call `finish`.
 - `skill` opens a [skill](usage.md#skills) that the profile names. The lead and each helper have their own.
 - `mcp` asks an [outside service](usage.md#outside-services) that the run policy lists and the profile names. garmrr makes the call, so the sandbox still has no network and the agent never sees the key.
 - Files matching `exclude` are in neither the sandbox nor the snapshot.
@@ -46,8 +46,7 @@ The Worker also serves the [review queue](queue.md). It is on the Worker because
 ## Limits
 
 - A renamed file without changes counts as reviewed. Other files without a patch are skipped. When a session fills the context of the model, Symphony drops the oldest tool results and keeps the first message.
-- Rules live in the tools. `report` refuses a finding unless it sits on a changed line and its quoted evidence matches the source, and tells the agent why. Bugs caused by deleted code are posted on the removed line.
-- A test given to `report` runs twice on clean copies of base and the pull request, which undoes what the agent changed in the sandbox. garmrr decides the result from exit codes. A finding is marked reproduced only when the test passes on base and fails on the pull request.
+- Whether something is a bug is up to the model. No second check runs before a comment is posted, so read a finding before you act on it. Bugs caused by deleted code are posted on the removed line.
 - Everything people write goes through the same queue. The Worker marks it as a `question` (it mentions garmrr) or a `comment` (a reply in a thread). If garmrr is already working on that pull request it is a `steer`: the running job reads it from GitHub and passes it to Symphony's inbox, and the agent gets it at its next turn. The message stays in the queue until the comment is answered. If the agent never saw it, it becomes the next job, so nothing is lost.
 - Each event gets three attempts, then garmrr comments that it gave up. If the model account is out of quota, it gives up after one. A new command allows another. SQLite keeps finished commits, the last reviewed commit per PR and answered comments. Base-only changes do not trigger review.
 - `src/garmrr/agent/skills/write-review/SKILL.md` tells the agent how to choose the form of a review. `agent/models/markdown.py` keeps it from linking, mentioning or embedding anything.
@@ -55,7 +54,7 @@ The Worker also serves the [review queue](queue.md). It is on the Worker because
 
 ## Run policy
 
-Set `GARMRR_RUN_CONFIG` to a trusted YAML file or edit [runs.yaml](../src/garmrr/agent/runs.yaml) before building. Restart to apply. A PR cannot supply this policy. The default leaves turns, tokens, calls, total repository output and stage runtime uncapped, but stops the whole PR after `worker.review_seconds` (30 minutes) and posts what was found so far. One model call may take `model_call_seconds` (2 minutes) and is then tried twice more, so a stuck call cannot use up the review. Raise it for slow, high-effort models. Any other limit you set also keeps the findings made before it. Files it did not reach count as skipped and are not picked up by the next incremental review.
+Set `GARMRR_RUN_CONFIG` to a trusted YAML file or edit [runs.yaml](../src/garmrr/agent/runs.yaml) before building. Restart to apply. A PR cannot supply this policy. The default leaves turns, tokens, calls, total repository output and stage runtime uncapped, but stops the whole PR after `worker.review_seconds` (30 minutes) and posts what the agent had handed in. One model call may take `model_call_seconds` (2 minutes) and is then tried twice more, so a stuck call cannot use up the review. Raise it for slow, high-effort models. Any other limit you set does the same. Files it did not reach count as skipped and are not picked up by the next incremental review.
 
 ## Command line
 
@@ -69,8 +68,8 @@ Run `uv sync --locked --all-extras` and activate the environment.
 | `garmrr send <PR link>` | Send a signed event to a local edge, as GitHub would |
 | `garmrr trace-check` | Send a test trace to Langfuse |
 | `garmrr review --local --base main` | Send tracked changes relative to main for a patch review without GitHub writes |
-| `garmrr sandbox-check` | Try clone, network block and checkpoint restore on real Fly Sprites |
-| `garmrr replay REVIEW_ID` | Inspect a stored report, including sessions and refused findings, without rerunning a model |
+| `garmrr sandbox-check` | Try clone and network block on real Fly Sprites |
+| `garmrr replay REVIEW_ID` | Inspect a stored report, including sessions, without rerunning a model |
 | `garmrr eval --help` | Replay labeled cases from a checkout |
 | `garmrr serve` | Start garmrr on port 8080 |
 
@@ -82,7 +81,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 - Model caching depends on the provider.
 - `SESSION_DIR` holds the sessions, those of helpers included. Leave it empty to save none. Job recovery starts the run again.
 - `EXECUTION_BACKEND` decides where the agent may run code. `snapshot` (default) reads files only. `docker` uses a disposable local container with no network. `sprites` gives each pull request one Fly Sprite. The server opens one from `src/garmrr/sandbox/` and hands it to the agent, which does not know which kind it got.
-- One command, and each of the four runs behind a test, has 60 seconds by default. Missing dependencies can make a test inconclusive. Exclusions remove files from the sandbox, but repository contents can still contain secrets.
+- One command has 60 seconds by default. Missing dependencies can keep a test from running. Exclusions remove files from the sandbox, but repository contents can still contain secrets.
 
 ## Tracing
 

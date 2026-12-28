@@ -83,7 +83,7 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(rejected, ["Race", "Null deref"])
 
     def test_dry_run_prints_what_it_would_post(self):
-        finding = dict(path="a.py", line=1, side="RIGHT", severity="high", proven=False, body="Null deref")
+        finding = dict(path="a.py", line=1, side="RIGHT", severity="high", body="Null deref")
 
         async def agent_review(model, pr, files, codebase, *_):
             return {"summary": "Change", "comments": [finding]}
@@ -92,7 +92,7 @@ class LearningTests(unittest.TestCase):
         with github(False, posts) as api, patch("garmrr.agent.review", agent_review), redirect_stdout(out):
             asyncio.run(pull_request.wake(PullRequest(api, "o/r", 1), Reviews(self.db), pr, False))
         self.assertEqual(posts, [])
-        self.assertIn('"line": 1, "severity": "high", "proven": false, "tested": null, "body": "Null deref"', out.getvalue())
+        self.assertIn('"line": 1, "severity": "high", "body": "Null deref"', out.getvalue())
         self.assertIn("Null deref", self.db.execute("SELECT report FROM runs").fetchone()[0])
 
     def run_process(self, broken=False):
@@ -117,7 +117,7 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(len(posts), 1)
 
     def test_agent_sees_rejected_feedback(self):
-        record = {"model": "m:x", "output_text": "Change", "outcome": dict(comments=[], rejected=[], files_read=0, proofs=0)}
+        record = {"model": "m:x", "output_text": "Change", "outcome": dict(comments=[])}
         with patch("garmrr.agent.agent.run", return_value=record) as run:
             asyncio.run(review_files(dict(pr, rejected=["Race"]), files, model="m:x"))
         self.assertEqual(run.call_args.args[2]["rejected_feedback"], ["Race"])
