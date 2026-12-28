@@ -46,7 +46,7 @@ def github(broken=False, posts=None):
             return httpx.Response(500) if broken else httpx.Response(200, json=comments)
         if path.endswith("/reactions"):
             return httpx.Response(200, json=reactions.get(int(path.split("/")[-2]), []))
-        if path.endswith(("/comments", "/reviews")):
+        if path.endswith(("/comments", "/reviews", "/commits")):
             return httpx.Response(200, json=[])
         if "/contents/" in path:
             return httpx.Response(404)

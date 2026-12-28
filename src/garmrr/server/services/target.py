@@ -1,7 +1,7 @@
 """What the agent was woken for: a pull request at one commit, whether that needs a review, and what was asked."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from garmrr.agent.history import History
@@ -24,6 +24,7 @@ class Target:
     ask: Ask | None = None
     listen: Callable | None = None
     history: History | None = None
+    talk: list = field(default_factory=list)
 
     @property
     def sha(self):

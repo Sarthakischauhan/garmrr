@@ -26,12 +26,23 @@ async def comment(target, comments):
         presentation.inline(c, Settings.load().edge) for c in comments]), [])
 
 
+async def reprice(target, total):
+    body = presentation.repriced(target.shown, total)
+    if body == target.shown:
+        return
+    await coordinator.guard()
+    try:
+        target.pull.edit_comment(target.overview["id"], body)
+    except GitHubError as error:
+        print(target.pull.path, "price not updated", type(error).__name__, flush=True)
+
+
 async def post(target, comments, settled, event, body, labels):
     pull = target.pull
     await coordinator.guard()
     for finding in settled:
         resolved = pull.resolve(finding["thread"])
-        pull.reply(finding["comment"], presentation.settled(target.sha, finding, resolved, target.pr["html_url"]))
+        pull.reply(finding["comment"], presentation.settled(finding, resolved))
     review = dict(commit_id=target.sha, event=event, comments=[presentation.inline(c, Settings.load().edge) for c in comments])
     if event == "REQUEST_CHANGES":
         review["body"] = presentation.BLOCKED

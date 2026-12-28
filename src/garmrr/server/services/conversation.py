@@ -76,6 +76,12 @@ def known(comments):
     return sorted((c for c in comments if c.get("author_association") in TRUSTED or mine([c])), key=lambda c: c["id"])
 
 
+def discussed(comments):
+    """What the team and garmrr said on the pull request, without commands and garmrr's own overview."""
+    talk = [c for c in known(comments) if not is_command(c) and (not mine([c]) or helped([c.get("body") or ""], "answer"))]
+    return [dict(who=(c.get("user") or {}).get("login"), body=text(c)) for c in talk[-REMEMBERED:]]
+
+
 class Listener:
     """Hands the agent what people add while it works. One run replies in one place, the rest waits for its own job."""
 

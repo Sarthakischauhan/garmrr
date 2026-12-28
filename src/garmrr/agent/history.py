@@ -14,7 +14,8 @@ from core_ai.content import text_from_content
 from core_ai.types import Message
 from core_harness import COMPACTED_CONTEXT_MARK, KeepDropPlan, KeepSystemRecentCompactor, NullPersistence
 
-LASTING = {"title", "description", "rules", "guidance", "already_reported", "rejected_feedback"}
+LASTING = {"title", "author", "description", "issues", "commits", "conversation", "rules", "guidance", "already_reported",
+           "rejected_feedback"}
 log = logging.getLogger(__name__)
 
 

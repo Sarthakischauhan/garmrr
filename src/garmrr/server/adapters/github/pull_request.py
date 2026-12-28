@@ -29,6 +29,11 @@ BLAME = """query($owner: String!, $name: String!, $sha: GitObjectID!, $path: Str
     blame(path: $path) { ranges { startingLine endingLine commit { oid } } }
   } } }
 }"""
+ISSUES = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    closingIssuesReferences(first: 3) { nodes { number title body } }
+  } }
+}"""
 RESOLVE = "mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }"
 
 
@@ -128,6 +133,24 @@ class PullRequest:
         if errors := answer.get("errors"):
             raise ValueError(errors[0].get("message") or "GraphQL error")
         return answer["data"]
+
+    def commits(self):
+        try:
+            found = list(pages(self.api, self.path + "/commits"))
+        except httpx.HTTPError as error:
+            print(self.path, "commits unavailable", type(error).__name__, flush=True)
+            return []
+        return [f"{c['sha'][:7]} {c['commit']['message'][:600]}" for c in found[-30:]]
+
+    def issues(self):
+        owner, name = self.repo.split("/")
+        try:
+            found = self.graphql(ISSUES, dict(owner=owner, name=name, number=self.number))
+            nodes = found["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+            return [dict(number=i["number"], title=i["title"], body=(i["body"] or "")[:4000]) for i in nodes if i]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+            print(self.path, "linked issues unavailable", type(error).__name__, flush=True)
+            return []
 
     def threads(self):
         owner, name = self.repo.split("/")

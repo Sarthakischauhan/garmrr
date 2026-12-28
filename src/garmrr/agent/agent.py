@@ -25,8 +25,7 @@ from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
 from garmrr.agent.tools.codemode import Codemode
-from garmrr.agent.tools.finish import REVIEW as LONGEST
-from garmrr.agent.tools.finish import Finish, room
+from garmrr.agent.tools.finish import Finish
 from garmrr.agent.tools.mcp import Mcp
 from garmrr.agent.tools.read_diff import ReadDiff
 from garmrr.agent.tools.skill import Skills
@@ -113,11 +112,10 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, history=
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
         team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
-    data["longest_review"] = LONGEST if pr.get("so_far") else room(len(anchors))
     if not reviewable:
         data["only_reply"] = True
     ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
-                    data["longest_review"], pr.get("min_severity") == "high", data["review"], reviewable)
+                    pr.get("min_severity") == "high", data["review"], reviewable)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes,
                 codebase.hosts) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]

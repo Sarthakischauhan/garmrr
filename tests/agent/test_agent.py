@@ -13,7 +13,7 @@ from garmrr.agent.models.diff import changes, edits, patch_lines, shown_fix
 from garmrr.agent.session import review_files
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.bash import Bash
-from garmrr.agent.tools.finish import Finish, room
+from garmrr.agent.tools.finish import Finish
 from garmrr.agent.tools.read_diff import ReadDiff
 from garmrr.sandbox import docker, fly
 from garmrr.sandbox.shell import bounded
@@ -214,7 +214,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         text = "An empty cart now fails:\n\n```python\ntotal([])  # ZeroDivisionError\n```"
 
         async def script(call):
-            for bad, why in (({}, "write 1 to"), (dict(review="x" * 801), "write 1 to"), (dict(review="```\nx"), "close the code"),
+            for bad, why in (({}, "write 1 to"), (dict(review="x" * 1501), "write 1 to"), (dict(review="```\nx"), "close the code"),
                              (dict(review="<details>x"), "leave out <details>")):
                 self.assertIn(why, await call("finish", **bad))
             self.assertEqual(await call("finish", review="First try", checked=["Old"]), "accepted")
@@ -226,9 +226,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     def test_a_review_says_what_was_checked(self):
         ending = Finish(None)
-        for bad in (None, [], ["a"] * 5, "a", [1], [""], ["x" * 161]):
+        for bad in ([], ["a"] * 5, "a", [1], [""], ["x" * 161]):
             self.assertIn("checked: ", asyncio.run(ending.finish(review="Adds x.", checked=bad)), bad)
-        self.assertEqual(ending.review, "Adds x.")
+        self.assertEqual((ending.review, ending.done), ("Adds x.", True))
         asyncio.run(ending.finish(checked=["Empty input: fine"]))
         self.assertEqual(ending.review, "Adds x.\n\n**Checked**\n\n- Empty input: fine")
 
@@ -367,12 +367,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 start = int(start.rstrip("]") or 0)
                 seen += "".join(part.lstrip("…") for part in shown.split("\n") if not part.startswith(("@@", "[")))
             self.assertEqual((seen, diff.unread), (f"1 +{code}", []))
-
-    def test_the_text_grows_with_the_change(self):
-        self.assertEqual([room(rows) for rows in (1, 50, 5000)], [204, 400, 800])
-        ending = Finish(None, limit=room(1))
-        self.assertIn("review: write 1 to 204", asyncio.run(ending.finish(review="x" * 205)))
-        self.assertIn("review: write", asyncio.run(ending.finish(comments=[])))
 
     def test_patches_number_both_sides(self):
         patches, _ = changes(FILES)

@@ -120,7 +120,7 @@ def review_input(pr, files, rest=()):
     anchors = changes([*files, *rest, *known])[1]
     data = dict(
         title=pr["title"],
-        description=(pr.get("body") or "")[:3000],
+        description=(pr.get("body") or "")[:10_000],
         review=pr.get("review", True),
         patches=patches,
         rules=pr.get("rules", []),
@@ -137,5 +137,6 @@ def review_input(pr, files, rest=()):
     if pr.get("open_findings"):
         data["open_findings"] = [
             {k: f[k] for k in ("id", "path", "line", "body", "replies") if k in f} for f in pr["open_findings"]]
-    data.update({k: pr[k] for k in ("available_labels", "ask", "so_far") if pr.get(k)})
+    given = ("author", "issues", "commits", "conversation", "available_labels", "ask", "so_far")
+    data.update({k: pr[k] for k in given if pr.get(k)})
     return data, anchors
