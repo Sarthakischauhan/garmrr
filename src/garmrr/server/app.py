@@ -22,7 +22,7 @@ def check_settings():
         (not coordinator.trusted(os.getenv("COORDINATOR_URL", "")), "Set COORDINATOR_URL to the Worker's HTTPS address"),
         (len(os.getenv("QUEUE_SECRET", "")) < 32, "Set a random QUEUE_SECRET of at least 32 characters"),
         (sprites and not os.getenv("SPRITES_TOKEN"), "SPRITES_TOKEN is required for the sprites backend"),
-        (settings.repo_tools and not sprites, "Repository tools require the Sprites backend"),
+        (settings.repo_tools and settings.backend == "snapshot", "Repository tools require the sprites or docker backend"),
         (not os.getenv("INSTALLATION_ID", "").strip(),
          "Set INSTALLATION_ID to the installations that may use this host, or * for any"),
         (not 1 <= settings.workers <= 16, "REVIEW_WORKERS must be between 1 and 16"),

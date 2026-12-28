@@ -68,6 +68,7 @@ class SandboxLimits(StrictConfig):
     workspace_seconds: PositiveInt = 3600
     command_seconds: PositiveInt = 60
     hosts: tuple[Host, ...] = Field(default=(), strict=False)
+    image: str = Field(default="python:3.12-slim", pattern=r"^[a-z0-9][\w./:@-]*$")
 
 
 class McpServer(StrictConfig):

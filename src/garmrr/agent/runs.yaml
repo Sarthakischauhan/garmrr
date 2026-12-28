@@ -29,3 +29,4 @@ sandbox:
   command_seconds: 60  # One command of the agent
   hosts: []  # What a Sprite may download from, with GET and HEAD only. Empty means no network. Docker never has any.
   #   hosts: [pypi.org, files.pythonhosted.org, registry.npmjs.org]
+  image: python:3.12-slim  # What a Docker sandbox starts from. It has no network, so put the tools and packages it needs in here.
