@@ -12,14 +12,21 @@ WANTED = {("pull_request", "opened"), ("pull_request", "synchronize"), ("pull_re
 
 
 def address():
-    for _ in range(45):
+    host = None
+    for _ in range(60):
         try:
-            if httpx.get("http://tunnel:2000/ready").is_success:
-                return "https://" + httpx.get("http://tunnel:2000/quicktunnel").json()["hostname"]
-        except httpx.TransportError:
+            host = httpx.get("http://tunnel:2000/quicktunnel").json()["hostname"]
+            found = httpx.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
+                              headers={"Accept": "application/dns-json"}).json()
+            exists = any(answer["type"] == 1 for answer in found.get("Answer", ()))
+            if exists and httpx.get("http://tunnel:2000/ready").is_success:
+                return "https://" + host
+        except (httpx.TransportError, ValueError, KeyError):
             pass
         time.sleep(1)
-    raise SystemExit("The tunnel did not connect. See: docker compose logs tunnel")
+    raise SystemExit(f"Cloudflare gave the address {host}, but it does not work yet. GitHub was not changed. "
+                     "A new address can take many minutes, so leave the tunnel running and try again"
+                     if host else "The tunnel did not start. See: docker compose logs tunnel")
 
 
 again = sys.argv[1:]

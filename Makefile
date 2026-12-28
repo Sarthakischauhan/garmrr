@@ -28,8 +28,8 @@ test:  ## Every test, in a container without a network. Costs nothing
 signin:  ## Sign garmrr in to Grok
 	$(FULL) exec -T -u 10001 garmrr python -u - < local/signin.py
 
-tunnel:  ## New public address for GitHub, and the events it missed. Send some again: make tunnel RESEND="ID ID"
-	$(if $(RESEND),,$(FULL) up -d --no-deps --force-recreate tunnel)
+tunnel:  ## Connect GitHub to the tunnel, and list the events it missed. Send some again: make tunnel RESEND="ID ID"
+	$(if $(RESEND),,$(FULL) up -d --no-deps --no-recreate tunnel)
 	$(FULL) exec -T garmrr python - $(RESEND) < local/tunnel.py
 
 status:  ## What is running, and in which mode
