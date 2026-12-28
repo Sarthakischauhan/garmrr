@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from core_ai.types import Message
 from core_harness import COMPACTED_CONTEXT_MARK
 
-from garmrr.agent.history import Compactor, History
+from garmrr.agent.history import Compactor, History, news
 
 
 def run(name, calls=1):
@@ -55,7 +55,7 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
         history = await session.load_conversation(session_id=session.id)
         messages = [Message(role="system", content="rules"), *history, *run("b")]
         await session.save_conversation(session_id=session.id, messages=messages)
-        short = await Compactor("commit b").compact(messages, turn=1, context_limit=None, tokens_used=0, context_left=None)
+        short = await Compactor("commit b", "commit b, all rules").compact(messages, turn=1, context_limit=None, tokens_used=0, context_left=None)
         await session.save_conversation(session_id=session.id, messages=short)
         later = Message(role="assistant", content="More.")
         await session.save_conversation(session_id=session.id, messages=[*short, later])
@@ -77,17 +77,30 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_earlier_runs_go_first_and_the_current_message_never(self):
         async def shorten(messages):
-            return await Compactor("commit now").compact(messages, turn=1, context_limit=1000, tokens_used=0, context_left=0)
+            return await Compactor("commit now", "commit now, all rules").compact(messages, turn=1, context_limit=1000, tokens_used=0, context_left=0)
 
         rules = Message(role="system", content="rules")
         now = run("now", calls=50)
         first = await shorten([rules, *run("a"), *run("b"), *now])
+        now[0] = Message(role="user", content="commit now, all rules")
         self.assertEqual((first[0], first[2:]), (rules, now))
         self.assertTrue(first[1].content.startswith(COMPACTED_CONTEXT_MARK))
         second = await shorten(first)
         self.assertIn(now[0], second)
         self.assertEqual(second[-1], now[-1])
         self.assertLess(len(json.dumps([m.model_dump() for m in second])), len(json.dumps([m.model_dump() for m in first])))
+
+    def test_only_what_changed_is_said_again(self):
+        first = dict(rules=["Be kind"], guidance={"AGENTS.md": "x"}, already_reported=[], patches=[], commit="a")
+        told = [Message(role="user", content=json.dumps(first)), Message(role="user", content="Also look at locks"),
+                Message(role="assistant", content='{"rules": ["Mine"]}')]
+        self.assertEqual(news(first, []), first)
+        self.assertEqual(news(first, told), dict(patches=[], commit="a"))
+        later = dict(first, rules=[], commit="b")
+        self.assertEqual(news(later, told), dict(rules=[], patches=[], commit="b"))
+        told.append(Message(role="user", content=json.dumps(news(later, told))))
+        self.assertEqual(news(later, told), dict(patches=[], commit="b"))
+        self.assertEqual(news(first, told), dict(rules=["Be kind"], patches=[], commit="a"))
 
 
 if __name__ == "__main__":

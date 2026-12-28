@@ -14,6 +14,7 @@ from core_ai.content import text_from_content
 from core_ai.types import Message
 from core_harness import COMPACTED_CONTEXT_MARK, KeepDropPlan, KeepSystemRecentCompactor, NullPersistence
 
+LASTING = {"title", "description", "rules", "guidance", "already_reported", "rejected_feedback"}
 log = logging.getLogger(__name__)
 
 
@@ -32,6 +33,20 @@ def read(path):
         except (ValueError, TypeError):
             log.warning("Skipped a broken line in %s", path.name)
     return context
+
+
+def news(data, messages):
+    """The input without what the session was told before and still holds."""
+    told = {}
+    for message in messages:
+        if message.role == "user":
+            try:
+                said = json.loads(text_from_content(message.content))
+            except ValueError:
+                continue
+            if isinstance(said, dict):
+                told.update(said)
+    return {k: v for k, v in data.items() if k not in LASTING or k not in told or json.dumps(told[k]) != json.dumps(v)}
 
 
 class History(NullPersistence):
@@ -78,15 +93,19 @@ class History(NullPersistence):
 
 
 class Compactor(KeepSystemRecentCompactor):
-    """Symphony keeps the first message of a session. Here that is an old commit, so earlier runs go first and this one stays."""
+    """Symphony keeps the first message of a session. Here that is an old commit, so earlier runs go first and this one stays.
 
-    def __init__(self, opening):
+    The message of this run then becomes the `whole` input, because it left out what the earlier ones said.
+    """
+
+    def __init__(self, opening, whole):
         super().__init__()
-        self.opening = opening
+        self.opening, self.whole = opening, whole
 
     def plan(self, messages, *, context_limit):
-        start = next((n for n in range(len(messages) - 1, 0, -1) if messages[n].content == self.opening), 1)
+        start = next((n for n in range(len(messages) - 1, 0, -1) if messages[n].content in (self.opening, self.whole)), 1)
         earlier = messages[1:start]
         if all(text_from_content(m.content).startswith(COMPACTED_CONTEXT_MARK) for m in earlier):
             return super().plan(messages, context_limit=context_limit)
-        return KeepDropPlan([messages[0]], [earlier], [messages[start:]])
+        current = messages[start].model_copy(update=dict(content=self.whole))
+        return KeepDropPlan([messages[0]], [earlier], [[current, *messages[start + 1:]]])

@@ -1,4 +1,8 @@
-"""What the agent hands in at the end: the text people read first, its comments on the code, and earlier findings to close."""
+"""What the agent hands in at the end: the text people read first, its comments on the code, and earlier findings to close.
+
+The tool looks the same in every run of a session. A model caches its tools before the messages, so a change here makes it read
+the whole session again at full price. What differs is in the input, and `finish` checks it.
+"""
 
 from core_harness import Tool
 
@@ -19,9 +23,9 @@ def room(rows):
 
 class Finish:
     def __init__(self, cite, anchors=(), labels=(), findings=(), prior=(), limit=REVIEW,
-                 only_high=False, reviewing=True):
+                 only_high=False, reviewing=True, reviewable=True):
         self.cite, self.anchors, self.limit = cite, anchors, limit
-        self.only_high, self.reviewing = only_high, reviewing
+        self.only_high, self.reviewing, self.reviewable = only_high, reviewing, reviewable
         self.known = {(p.get("path"), heading(p.get("body") or "")) for p in prior}
         self.names = {item["name"].casefold(): item["name"] for item in labels}
         self.open = {f["id"]: f for f in findings}
@@ -38,6 +42,8 @@ class Finish:
         return bool(self.text and self.checked and not self.misplaced)
 
     async def finish(self, review=None, checked=None, comments=None, labels=None, close=None):
+        if not self.reviewable:
+            return "refused: the pull request is closed or a draft, so only reply"
         wrong = []
         for part in (self.write(review), self.cover(checked), self.place(comments), self.label(labels),
                      *map(self.settle, close or ())):
@@ -50,7 +56,10 @@ class Finish:
     async def write(self, review):
         if review is None and (self.text or not self.reviewing):
             return
-        self.text = prose(review, self.limit)
+        try:
+            self.text = prose(review, self.limit)
+        except ValueError as error:
+            raise ValueError(f"review: {error}") from None
 
     async def cover(self, checked):
         if checked is None and (self.checked or not self.text and not self.reviewing):
@@ -119,10 +128,11 @@ class Finish:
         text = lambda words, **more: {"type": "string", "description": words, **more}  # noqa: E731
         number = lambda words: {"type": "integer", "minimum": 1, "description": words}  # noqa: E731
         properties = {
-            "review": text("What the reader sees first, in the form that suits this pull request. Lists, tables, quotes and code "
-                           "blocks work. Links, mentions, images, HTML and diagrams do not", maxLength=self.limit),
+            "review": text("Required with commits to review. What the reader sees first, in the form that suits this pull "
+                           "request. Lists, tables, quotes and code blocks work. Links, mentions, images, HTML and diagrams "
+                           "do not", maxLength=REVIEW),
             "checked": {"type": "array", "minItems": 1, "maxItems": MOST_CHECKS, "description": (
-                "What you checked and what you found, listed under review. Most important first"),
+                "Required with review. What you checked and what you found, listed under it. Most important first"),
                 "items": text("One short line, such as: Two saves at once in `store.py`: the lock covers both", maxLength=CHECK)},
             "comments": {"type": "array", "description": "The bugs you found, each posted on its line", "items": {
                 "type": "object", "required": ["path", "line", "severity", "title", "explanation"], "properties": {
@@ -139,25 +149,21 @@ class Finish:
                     "suggestion": text("Code the author can apply with one click. Replaces every line from start_line to line, "
                                        "so include them all with their indentation"),
                 }}},
-        }
-        if self.names:
-            properties["labels"] = {"type": "array", "maxItems": MOST_LABELS, "items": {"type": "string"},
-                                    "description": "Names from available_labels that clearly describe the whole pull request"}
-        if self.open:
-            properties["close"] = {"type": "array", "description": "Entries of open_findings that you are sure are settled",
-                                   "items": {
+            "labels": {"type": "array", "maxItems": MOST_LABELS, "items": {"type": "string"},
+                       "description": "Names from available_labels that clearly describe the whole pull request"},
+            "close": {"type": "array", "description": "Entries of open_findings that you are sure are settled", "items": {
                 "type": "object", "required": ["id", "outcome", "reason", "evidence"], "properties": {
                     "id": text("Its id in open_findings"),
                     "outcome": {"type": "string", "enum": ["fixed", "not_a_bug"], "description":
                                 "fixed if a later change stops the bug, not_a_bug if the finding was wrong"},
                     "reason": text("What convinced you, in one or two plain sentences for the thread", maxLength=REASON),
                     "evidence": schema("head"),
-                }}}
-        required = ["review", "checked"] if self.reviewing else []
+                }}},
+        }
         return Tool(self.finish, name="finish", description=(
             "Hand in the review when you are done looking and have made up your mind. "
             "Calling it again replaces what you give it."
-        ), parameters={"type": "object", "required": required, "properties": properties})
+        ), parameters={"type": "object", "properties": properties})
 
 
 def counted(finding, evidence):

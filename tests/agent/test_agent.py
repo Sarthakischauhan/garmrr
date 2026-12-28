@@ -10,7 +10,7 @@ from unittest.mock import patch
 from evals.replay import write_tree
 from garmrr.agent.codebase import NO_CONTEXT, local
 from garmrr.agent.models.diff import changes, edits, patch_lines, shown_fix
-from garmrr.agent.prompts import AGENT, SETTLE
+from garmrr.agent.prompts import AGENT
 from garmrr.agent.session import review_files
 from garmrr.agent.settings import SandboxLimits
 from garmrr.agent.tools.bash import Bash
@@ -143,8 +143,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_answer_can_come_with_comments_but_without_a_review(self):
         async def script(call):
-            schema = next(t for t in self.tools if t.name == "finish").get_schema()["parameters"]
-            self.assertEqual(schema["required"], [])
             self.assertEqual(await call("finish", comments=[FINDING]), "accepted")
 
         result = await self.run_agent(script, pr=dict(review=False, ask=dict(request="Is it safe?", thread=[])))
@@ -177,7 +175,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(said, ["refused"] * 6 + ["accepted"] * 2)
         self.assertEqual(settled, [dict(id="f1", outcome="fixed", reason="`@dev` was right.", evidence=[shown])])
         self.assertEqual(self.data["open_findings"], [{k: found[k] for k in ("id", "path", "line", "body", "replies")}])
-        self.assertTrue(self.system.endswith(SETTLE))
         said, settled = await settle([], {}, dict(outcome="not_a_bug"))
         self.assertEqual((said, settled[0]["outcome"]), (["refused", "accepted"], "not_a_bug"))
         write_tree(self.root / "r/head", {"tests/test_cart.py": "assert total([1]) == 1\n"})
@@ -188,7 +185,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_finish_keeps_what_is_right_and_names_what_is_not(self):
         async def script(call):
-            self.schema = next(t for t in self.tools if t.name == "finish").get_schema()["parameters"]["properties"]
             refused = await call("finish", review="Adds a cart.", checked=["Empty cart: fine"], labels=["docs"], close=[dict(id="f9")])
             for part in ("labels: docs not in available_labels", "f9: not in open_findings", "Everything else is saved"):
                 self.assertIn(part, refused)
@@ -196,7 +192,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         result = await self.run_agent(script, pr=dict(available_labels=[dict(name="bug")]))
         self.assertEqual((result["review"], result["labels"]), ("Adds a cart.\n\n**Checked**\n\n- Empty cart: fine", ["bug"]))
-        self.assertEqual(set(self.schema), {"review", "checked", "comments", "labels"})
 
     def test_moved_and_indented_lines_are_not_edits(self):
         patch = "@@ -1,3 +1,3 @@\n-    base = old()\n-gone()\n same()\n+# Why\n+        base = old()"
@@ -241,7 +236,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     def test_the_skill_reaches_the_agent_without_its_header(self):
         self.assertIn("You decide what this review looks like", AGENT)
         self.assertNotIn("name: write-review", AGENT)
-        self.assertIn("nobody has settled", SETTLE)
+        self.assertIn("nobody has settled", AGENT)
 
     async def test_real_symphony_loop_drives_the_tools(self):
         from core_ai import ModelRegistry
@@ -321,7 +316,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         result = await self.run_agent(script)
         self.assertEqual((self.names[0], result["coverage"]["mode"]), ("bash", "shell"))
-        self.assertNotIn("nobody has settled", self.system)
         with patch.object(self, "shell", side_effect=TimeoutError):
             self.assertIn("no answer in 9 seconds", await Bash(self.shell, 9).bash("sleep 99 &"))
         self.assertNotIn("read_file", self.names)
@@ -371,7 +365,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     def test_the_text_grows_with_the_change(self):
         self.assertEqual([room(rows) for rows in (1, 50, 5000)], [204, 400, 800])
         ending = Finish(None, limit=room(1))
-        self.assertIn("write 1 to 204", asyncio.run(ending.finish(review="x" * 205)))
+        self.assertIn("review: write 1 to 204", asyncio.run(ending.finish(review="x" * 205)))
+        self.assertIn("review: write", asyncio.run(ending.finish(comments=[])))
 
     def test_patches_number_both_sides(self):
         patches, _ = changes(FILES)

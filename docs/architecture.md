@@ -16,9 +16,10 @@ There is one agent for each pull request. Commits, commands and comments all wak
 
 - **File:** each pull request has one session with a fixed ID, and one JSONL file for it in `SESSION_DIR` (`/data/sessions` in Docker). Every message, tool call and result is added as a line after each turn, so a run that a push, a limit or a crash cut short is kept too. garmrr never deletes these files, and they can contain source, comments and tool output.
 - **Next run:** a commit, command or question loads that file by its ID and goes on from it, the way Symphony's coding agent resumes a session. When the context of the model is 80% full, Symphony replaces the earlier runs with a short summary. If that is not enough, it drops the oldest tool results of this run.
+- **Cache:** the prompt and tools are the same in every run of a session, and messages are only added. A provider can then reuse its cache of the earlier runs while it still has it.
 - **Sandbox:** new every time. Nothing is kept in it.
 
-Each run starts with a message that names its commit. Without the file the agent still works, it only starts from nothing. Dry runs have no session.
+Each run starts with a message that names its commit and leaves out the title, description, rules, guidance and feedback that did not change. If earlier runs are dropped, it gets them back. Without the file the agent still works, it only starts from nothing. Dry runs have no session.
 
 ## What the agent has
 
