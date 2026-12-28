@@ -1,6 +1,6 @@
 """What a review used: tokens in and out, how much came from the prompt cache, and the cost at list prices.
 
-Providers disagree on whether completion_tokens includes thinking. The total always does, so output is the total minus the prompt.
+Runs saved before symphony-core 0.0.15 may count thinking only in the total, so output is the total minus the prompt.
 """
 
 from core_ai.models.pricing import model_price, turn_cost
