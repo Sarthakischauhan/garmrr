@@ -63,7 +63,7 @@ class ReviewTests(unittest.TestCase):
             return dict(summary="Adds a.", comments=[], session=dict(model="grok:grok-4.7", usage=usage, helpers=[helper]))
 
         shown, folded = overview(self.simulate("abc", True, review=review)).split("<details>")
-        self.assertIn("\n- Used 200,000 input (50% cached) and 10,000 output tokens, about $0.26\n", folded)
+        self.assertIn("about $0.26 so far\n- This review used 200,000 input (50% cached) and 10,000 output tokens, about $0.26\n", folded)
         self.assertNotIn("tokens", shown)
         self.assertNotIn("tokens", overview(self.simulate("abc", True)))
 
@@ -84,6 +84,8 @@ class ReviewTests(unittest.TestCase):
         posts = []
 
         def handle(req):
+            if req.url.path == "/graphql":
+                return httpx.Response(404)
             if req.method in ("POST", "PATCH"):
                 posts.append(req)
                 return httpx.Response(201, json={"id": 7})
@@ -95,7 +97,7 @@ class ReviewTests(unittest.TestCase):
                 return httpx.Response(404)
             if req.url.path.endswith("/files"):
                 return httpx.Response(200, json=files)
-            if req.url.path.endswith("/reviews"):
+            if req.url.path.endswith(("/reviews", "/commits")):
                 return httpx.Response(200, json=[])
             return httpx.Response(200, json=dict(pr, head={"sha": sha}))
 
@@ -153,7 +155,7 @@ class ReviewTests(unittest.TestCase):
                 return httpx.Response(404)
             if path.endswith("/files"):
                 return httpx.Response(200, json=changed)
-            if path.endswith("/reviews"):
+            if path.endswith(("/reviews", "/commits")):
                 return httpx.Response(200, json=[])
             return httpx.Response(200, json=dict(pr, head={"sha": now or head}))
 

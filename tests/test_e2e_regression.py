@@ -150,6 +150,8 @@ class LocalPlatform:
                     return self.send_json(200, platform.files_by_sha.get(platform.pr["head"]["sha"], []))
                 if path == f"{pr_root}/reviews":
                     return self.send_json(200, platform.reviews)
+                if path == f"{pr_root}/commits":
+                    return self.send_json(200, [])
                 if path == f"{issue_root}/comments":
                     return self.send_json(200, platform.issue_comments)
                 if path == f"{pr_root}/comments":

@@ -13,6 +13,7 @@ STARTED = "<!-- garmrr-started -->", "<!-- /garmrr-started -->"
 CHIPS = "https://raw.githubusercontent.com/Sarthakischauhan/garmrr/main/assets/chips/"
 LABELS = {"high": "High", "medium": "Medium"}
 CHIP_LINE = re.compile(rf'^<img src="{re.escape(CHIPS)}.*$\n?', re.M)
+COST = re.compile(r"<!-- garmrr-cost:(\d+\.\d+) -->about \$[\d.,]+")
 OLD_TAGS = {"high": "**High**", "medium": "**Medium**", "reproduced": "🎾 Reproduced", "fix-tested": "🦴 Fix tested"}
 OLD_LINE = re.compile(rf"^(?:(?:{'|'.join(map(re.escape, OLD_TAGS.values()))})(?: · |$))+$\n?", re.M)
 OLD_MODEL = re.compile(r"\n*<sub>Sniffed out by .*</sub>\s*\Z")
@@ -20,7 +21,7 @@ SAME_MAKER = {"gemini": "google", "grok": "xai", "x-ai": "xai"}
 DRAWN = re.compile(r"[a-z0-9-]{1,40}/[A-Za-z0-9._:-]{1,80}")
 FIELDS = ("path", "line", "side", "start_line", "start_side")
 FIXED, WITHDRAWN = "<!-- garmrr-fixed -->", "<!-- garmrr-withdrawn -->"
-ANSWER, QUOTE = 50_000, 500  # GitHub takes 65,536 characters. The rest is for the quoted question and for escaping.
+ANSWER, QUOTE = 50_000, 200  # GitHub takes 65,536 characters. The rest is for the quoted question and for escaping.
 CUT = "The rest did not fit in a comment. Ask for a smaller part of it."
 GAVE_UP = "I ran out of room before I had an answer to that. Ask again, or ask for a smaller part of it."
 
@@ -93,20 +94,18 @@ def said(comments, questions, answer):
     return "\n\n".join(filter(None, (marks, quoted(questions), reply(answer) if answer else GAVE_UP)))
 
 
-def settled(sha, finding, resolved, url):
+def settled(finding, resolved):
     stuck = None if resolved else NOT_RESOLVED
     if finding["outcome"] != "fixed":
-        said = f"{WITHDRAWN}\n🐾 **Withdrawn.** There was no squirrel, this was not a bug."
-        return "\n\n".join(filter(None, (said, finding["reason"], stuck)))
-    fix, commit, repo = finding["fix"], finding["fixed_by"], url.rpartition("/pull/")[0]
+        return "\n\n".join(filter(None, (f"{WITHDRAWN}\n{finding['reason']}", "🐾 **Withdrawn**, this was not a bug.", stuck)))
+    fix, commit = finding["fix"], finding["fixed_by"]
     where = fix and ":".join(str(part) for part in (fix["path"], fix["line"]) if part)
     rows = "\n".join(fix["rows"]) if fix else ""
     fence = "`" * max(3, 1 + max(map(len, re.findall("`+", rows)), default=0))
     return "\n\n".join(filter(None, (
-        f"{FIXED}\n🐾 **Fixed{f' in {commit}' if commit else ''}.** The scent is gone.",
-        finding["reason"],
-        fix and f"What changed in `{where.replace('`', '')}`:\n\n{fence}diff\n{redact(rows)}\n{fence}",
-        f"[Everything changed since this finding]({repo}/compare/{finding['commit']}...{sha})",
+        f"{FIXED}\n{finding['reason']}",
+        f"🐾 **Fixed{f' in {commit}' if commit else ''}.**",
+        fix and fold(f"`{where.replace('`', '')}`", f"{fence}diff\n{redact(rows)}\n{fence}"),
         stuck,
     )))
 
@@ -114,12 +113,11 @@ def settled(sha, finding, resolved, url):
 def closed(findings, url):
     def result(finding):
         if finding["outcome"] != "fixed":
-            return "Withdrawn, not a bug"
-        return f"Fixed in {finding['fixed_by']}" if finding["fixed_by"] else "Fixed"
+            return "withdrawn, not a bug"
+        return f"fixed in {finding['fixed_by']}" if finding["fixed_by"] else "fixed"
 
-    rows = [f"| [{cell(title(f))}]({url}#discussion_r{f['comment']}) | {result(f)} | {cell(' '.join(f['reason'].split()))} |"
-            for f in findings]
-    return "\n".join(["**Closed since the last review**", "", "| Finding | Result | Why |", "| --- | --- | --- |", *rows])
+    rows = [f"- [{title(f)}]({url}#discussion_r{f['comment']}): {result(f)}" for f in findings]
+    return "\n".join(["**Closed since the last review**", "", *rows])
 
 
 def chip(finding):
@@ -208,15 +206,31 @@ def asked(profiles):
     return f"The reviewer asked {', '.join(f'`{name}`' for name in dict.fromkeys(profiles))}" if profiles else None
 
 
+def priced(total):
+    return f"<!-- garmrr-cost:{total:.6f} -->about {format_cost(total)}"
+
+
+def price(shown):
+    """What the overview says the pull request has cost. It outlives the database."""
+    return float(m[1]) if (m := COST.search(shown)) else 0
+
+
+def repriced(shown, total):
+    return COST.sub(lambda _: priced(total), shown, count=1)
+
+
 def used(spent):
     cached = f" ({spent['cache_hit_rate']:.0%} cached)" if spent["cached_input_tokens"] else ""
     cost = "" if spent["cost"] is None else f", about {format_cost(spent['cost'])}"
-    return f"Used {spent['input_tokens']:,} input{cached} and {spent['output_tokens']:,} output tokens{cost}"
+    return f"This review used {spent['input_tokens']:,} input{cached} and {spent['output_tokens']:,} output tokens{cost}"
 
 
-def notes(sha, since, reviewed, warnings, skipped, excluded, images, patches_only, patchy, known, helped=None, spent=None):
+def notes(sha, since, reviewed, warnings, skipped, excluded, images, patches_only, patchy, known, helped=None, spent=None,
+          total=0):
     covers = f"Covers `{sha[:7]}`: {count(reviewed, 'file')}" + (f" changed since `{since[:7]}`" if since else "")
-    return [covers, *([used(spent)] if spent else []), *([helped] if helped else []), *warnings, *(text for applies, text in (
+    cost = [f"This pull request has cost {priced(total)} so far"] if total else []
+    always = [covers, *cost, *([used(spent)] if spent else []), *([helped] if helped else []), *warnings]
+    return [*always, *(text for applies, text in (
         (images, f"Did not open {count(images, 'image')}"),
         (skipped, f"Skipped {count(skipped, 'file')}"),
         (excluded, f"Left out {count(excluded, 'file')} that `.garmrr.json` excludes"),

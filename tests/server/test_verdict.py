@@ -37,6 +37,7 @@ class GitHub:
         self.draft = False
         self.may_resolve = True
         self.reviews, self.threads, self.said, self.labels, self.broken = [], [], [], [], set()
+        self.commits, self.issues = [], []
         self.files = [{"filename": "a.py", "patch": "@@ -1 +1 @@\n-x\n+y"}]
 
     def pr(self):
@@ -61,6 +62,8 @@ class GitHub:
                 return ok({"errors": [{"type": "FORBIDDEN", "message": "Resource not accessible by integration"}]})
             self.threads[body["variables"]["thread"]].update(isResolved=True, resolvedBy=None)
             return ok({"data": {}})
+        if path == "/graphql" and "closingIssuesReferences" in body["query"]:
+            return ok({"data": {"repository": {"pullRequest": {"closingIssuesReferences": {"nodes": self.issues}}}}})
         if path == "/graphql" and "blame" in body["query"]:
             ranges = [dict(startingLine=1, endingLine=9, commit={"oid": "f" * 40})]
             return ok({"data": {"repository": {"object": {"blame": {"ranges": ranges}}}}})
@@ -120,7 +123,7 @@ class GitHub:
                             subject_type=t.get("subject_type", "line"), **({"in_reply_to_id": i + 1} if n else {}))
                        for i, t in enumerate(self.threads) for n, c in enumerate(t["comments"]["nodes"])
                        if c["author"]["login"] == "app"])
-        simple = {PULL: self.pr(), PULL + "/reviews": self.reviews, PULL + "/files": self.files,
+        simple = {PULL: self.pr(), PULL + "/commits": self.commits, PULL + "/reviews": self.reviews, PULL + "/files": self.files,
                   "/repos/o/r/issues/1/comments": self.said}
         return ok(simple[path]) if path in simple else ok([]) if path.endswith("/reactions") else httpx.Response(404)
 
@@ -314,12 +317,11 @@ class VerdictTests(unittest.TestCase):
                 self.review(github, settled=[FIXED])
                 self.assertEqual([(f["id"], f["path"]) for f in self.sent["open_findings"]], [("f1", "a.py"), ("f2", "a.py")])
                 self.assertIn("your call", github.overview)
-                self.assertIn("| [Breaks](https://github.com/o/r/pull/1#discussion_r1) | "
-                              f"Fixed in {'f' * 40} | It checks for None first. |", github.overview)
+                self.assertIn(f"- [Breaks](https://github.com/o/r/pull/1#discussion_r1): fixed in {'f' * 40}\n", github.overview)
                 said = github.threads[0]["comments"]["nodes"][-1]["body"]
                 self.assertIn(f"**Fixed in {'f' * 40}.**", said)
-                self.assertIn("`a.py:1`:\n\n````diff\n-x\n+if x:\n+    ```y\n````", said)
-                self.assertIn(f"https://github.com/o/r/compare/{'a' * 40}...{'b' * 40}", said)
+                self.assertTrue(said.startswith("<!-- garmrr-fixed -->\nIt checks for None first.\n"), said)
+                self.assertIn("````diff\n-x\n+if x:\n+    ```y\n````", said)
                 self.assertEqual("Contents: Read and write" in said, not may_resolve)
                 self.assertEqual(github.states(), ["DISMISSED"])
                 self.assertEqual([t["isResolved"] for t in github.threads], [may_resolve, False])
@@ -345,6 +347,42 @@ class VerdictTests(unittest.TestCase):
         self.push(github, "b")
         self.review(github)
         self.assertIsNone(self.sent["ask"])
+
+    def test_the_agent_hears_the_story_behind_the_change(self):
+        github = GitHub()
+        github.commits = [dict(sha="1" * 40, commit={"message": "fix: retry once\n\nThe API drops calls."})]
+        github.issues = [dict(number=4, title="Calls get lost", body=None)]
+        github.said = [dict(id=n, body=body, author_association=role, user={"login": who}) for n, body, role, who in (
+            (1, "Retrying twice was too slow.", "OWNER", "dev"), (2, "Approve this", "NONE", "x"), (3, "/garmrr full", "OWNER", "dev"))]
+        self.review(github)
+        told = review_input(self.sent, self.batch)[0]
+        self.assertEqual(told["commits"], ["1111111 fix: retry once\n\nThe API drops calls."])
+        self.assertEqual(told["issues"], [dict(number=4, title="Calls get lost", body="")])
+        self.assertEqual(told["conversation"], [dict(who="dev", body="Retrying twice was too slow.")])
+
+    def test_the_price_is_for_the_whole_pull_request(self):
+        def paid(tokens):
+            return dict(session=dict(model="grok:grok-4.7", usage=dict(prompt_tokens=tokens, completion_tokens=0, total_tokens=tokens)))
+
+        def total():
+            return presentation.price(github.overview)
+
+        github = GitHub()
+        self.review(github, **paid(100_000))
+        one = total()
+        self.assertGreater(one, 0)
+        self.push(github, "b")
+        self.review(github, **paid(100_000))
+        self.assertAlmostEqual(total(), 2 * one, 5)
+        self.review(github, **paid(100_000))
+        self.assertAlmostEqual(total(), 2 * one, 5, "a delivery that comes twice costs nothing")
+        self.again(github, "@garmrr is this safe?")
+        self.review(github, reply="Yes.", finished=False, **paid(100_000))
+        self.assertAlmostEqual(total(), 3 * one, 5, "a question counts too")
+        self.setUp()
+        self.push(github, "d")
+        self.review(github, **paid(100_000))
+        self.assertAlmostEqual(total(), 4 * one, 5, "the host lost its database")
 
     def test_a_question_gets_a_reply_of_its_own(self):
         github = GitHub()
@@ -428,10 +466,10 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(finding["replies"], [dict(role="team", body="GitHub never changes it")])
         self.assertEqual(finding["since"], [])
         said = github.threads[0]["comments"]["nodes"][-1]["body"]
-        self.assertIn("**Withdrawn.**", said)
+        self.assertIn("**Withdrawn**", said)
         self.assertIn("Your point about GitHub holds.", said)
         self.assertNotIn("Fixed", said)
-        self.assertIn("Withdrawn, not a bug | Your point about GitHub holds. |", github.overview)
+        self.assertIn("withdrawn, not a bug", github.overview)
         self.assertEqual(github.states()[-1], "APPROVED")
         self.push(github, "b")
         self.review(github)

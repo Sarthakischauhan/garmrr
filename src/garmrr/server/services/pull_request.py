@@ -61,7 +61,7 @@ async def wake(pull, store, pr, publish, token=nullcontext, commits=True):
     if publish:
         acknowledge(pull, orders)
     markers = review_markers(bodies([*reviews, *([shown] if shown else [])])) if publish else []
-    target = Target(pull, store, pr, publish, token, commands(said)[0], reviews, shown, commits=False)
+    target = Target(pull, store, pr, publish, token, commands(said)[0], reviews, shown, commits=False, talk=comments)
     config, since = load_config(pull.api, pull.root, target.base), markers[-1][0] if markers else None
     outdated, failed = False, None
     waits = conversation.waiting(comments, said, store)

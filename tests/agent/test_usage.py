@@ -1,7 +1,7 @@
 import unittest
 
 from garmrr.agent.models.usage import spent
-from garmrr.server.models.presentation import used
+from garmrr.server.models.presentation import price, priced, repriced, used
 
 
 def session(model="grok:grok-4.7", read=1_000_000, out=100_000, thinking=0, total=None, **cache):
@@ -31,7 +31,7 @@ class UsageTests(unittest.TestCase):
             with self.subTest(model):
                 part = spent([session(), session(model)])
                 self.assertIsNone(part["cost"])
-                self.assertEqual(used(part), "Used 2,000,000 input and 200,000 output tokens")
+                self.assertEqual(used(part), "This review used 2,000,000 input and 200,000 output tokens")
 
     def test_a_session_that_never_reached_the_model_adds_nothing(self):
         self.assertIsNone(spent([dict(model="grok:grok-4.7"), session(read=0, out=0)]))
@@ -39,7 +39,13 @@ class UsageTests(unittest.TestCase):
 
     def test_the_line_people_read(self):
         self.assertEqual(used(spent([session(read=41_250, out=1_804, cache_read_tokens=33_000)])),
-                         "Used 41,250 input (80% cached) and 1,804 output tokens, about $0.04")
+                         "This review used 41,250 input (80% cached) and 1,804 output tokens, about $0.04")
+
+    def test_the_price_in_the_overview_can_be_read_and_raised(self):
+        shown = f"- It cost {priced(1.5)} so far\n- This review used 1 token, about $9.00"
+        self.assertEqual((price(shown), price("Used 1 token, about $9.00")), (1.5, 0))
+        self.assertEqual(repriced(shown, 12.25), f"- It cost {priced(12.25)} so far\n- This review used 1 token, about $9.00")
+        self.assertEqual(repriced("No price", 2), "No price")
 
 
 if __name__ == "__main__":

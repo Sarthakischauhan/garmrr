@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from garmrr.agent.models.comment import rank
 from garmrr.agent.models.diff import UNOPENED, shown_fix
+from garmrr.agent.models.usage import price
 from garmrr.agent.session import select
 from garmrr.agent.tools.finish import MOST_LABELS
 from garmrr.server.models import presentation, verdict
@@ -29,6 +30,7 @@ async def run(target, config, record, since, full):
         results = session.Result(review=pr["so_far"])
         if chosen or target.ask:
             results = await session.review(pr, chosen, record, sandbox, started, target.listen, target.history)
+    total = priced(target, results)
     comments = rank(results.comments)
     if publish and comments:
         comments = unseen(pull, comments)
@@ -38,6 +40,8 @@ async def run(target, config, record, since, full):
         posted = comments if publish and not moved else []
         if posted:
             await posting.comment(target, posted)
+        if publish:
+            await posting.reprice(target, total)
         record.update(status="answered", published=len(posted))
         return results
     if moved:
@@ -66,7 +70,7 @@ async def run(target, config, record, since, full):
         sha, since if chosen else None, reviewed, warnings=sorted(results.warnings), skipped=skipped, excluded=excluded,
         images=sum(f["patch"].startswith(UNOPENED) for f in chosen),
         patches_only=(chosen or target.ask) and not whole_code, patchy=patchy, known=before is not None,
-        helped=presentation.asked(results.helpers), spent=results.spent)
+        helped=presentation.asked(results.helpers), spent=results.spent, total=total)
     body = presentation.overview(
         target.marker + verdict.COMPLETE * complete, decision, rank(comments + (before or [])),
         results.review, notes, results.model, reviewed, before is not None, Settings.load().edge,
@@ -80,6 +84,12 @@ async def run(target, config, record, since, full):
     print(pull.path, sha[:8], len(comments), "findings", "live" if publish else "dry run", flush=True)
     target.store.complete((target.key, target.run_id), target.scope, sha)
     return results
+
+
+def priced(target, results):
+    """What the pull request has cost, questions included. Hosts lose their disk, so the overview remembers it too."""
+    runs = [(report.get("session") or {}).get("session") or {} for report in target.store.reports(target.pull.path)]
+    return max(sum(map(price, runs)), presentation.price(target.shown)) + ((results.spent or {}).get("cost") or 0)
 
 
 def explained(pull, sha, finding):

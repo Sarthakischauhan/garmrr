@@ -205,9 +205,9 @@ After an incomplete review, `/garmrr full` checks everything again.
 
 ## What a review looks like
 
-- **One overview comment**, edited by every review: the verdict, a short text, what garmrr checked and what it found, and every open finding. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
-  - Tokens and cost cover that one review, helpers included. Thinking counts as output.
-  - The cost is an estimate from the list prices that ship with Symphony, not your bill. It leaves out sandboxes and model calls that were cut off and tried again. A model without a known price, such as one behind a gateway, shows tokens only.
+- **One overview comment**, edited by every review: the verdict, garmrr's own take on the change, and every open finding. Commit, coverage, model, tokens and cost are folded under **About this review**. GitHub does not notify anyone about edits.
+  - The cost is for the whole pull request so far: every review, question and helper. The line below it says what the last review used. Thinking counts as output.
+  - The cost is an estimate from the list prices that ship with Symphony, not your bill. It leaves out sandboxes and model calls that were cut off and tried again. A model without a known price, such as one behind a gateway, shows tokens only and is missing from the total.
 - **One comment per finding**, all posted when the review is done. Each sits on the changed line, with its severity and the model that found it.
 - **A suggestion you can commit** when the fix fits in up to 20 added lines. garmrr does not test it.
 - **A GitHub review** carries new comments, an approval or a block.

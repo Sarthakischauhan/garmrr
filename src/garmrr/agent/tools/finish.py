@@ -12,19 +12,15 @@ from garmrr.agent.models.evidence import check, is_test, schema
 from garmrr.agent.models.markdown import prose
 from garmrr.agent.models.text import sanitize
 
-SHORTEST, REVIEW, CHECK, REASON = 200, 800, 160, 300
+REVIEW, CHECK, REASON = 1500, 160, 300
 OPTIONAL = {"side", "start_line", "suggestion"}
 MOST_LABELS, MOST_CHECKS = 3, 4
 
 
-def room(rows):
-    return min(REVIEW, SHORTEST + 4 * rows)
-
-
 class Finish:
-    def __init__(self, cite, anchors=(), labels=(), findings=(), prior=(), limit=REVIEW,
+    def __init__(self, cite, anchors=(), labels=(), findings=(), prior=(),
                  only_high=False, reviewing=True, reviewable=True):
-        self.cite, self.anchors, self.limit = cite, anchors, limit
+        self.cite, self.anchors = cite, anchors
         self.only_high, self.reviewing, self.reviewable = only_high, reviewing, reviewable
         self.known = {(p.get("path"), heading(p.get("body") or "")) for p in prior}
         self.names = {item["name"].casefold(): item["name"] for item in labels}
@@ -39,7 +35,7 @@ class Finish:
 
     @property
     def done(self):
-        return bool(self.text and self.checked and not self.misplaced)
+        return bool(self.text and not self.misplaced)
 
     async def finish(self, review=None, checked=None, comments=None, labels=None, close=None):
         if not self.reviewable:
@@ -57,12 +53,12 @@ class Finish:
         if review is None and (self.text or not self.reviewing):
             return
         try:
-            self.text = prose(review, self.limit)
+            self.text = prose(review, REVIEW)
         except ValueError as error:
             raise ValueError(f"review: {error}") from None
 
     async def cover(self, checked):
-        if checked is None and (self.checked or not self.text and not self.reviewing):
+        if checked is None:
             return
         if not isinstance(checked, list) or not 1 <= len(checked) <= MOST_CHECKS or not all(isinstance(c, str) for c in checked):
             raise ValueError(f"checked: list 1 to {MOST_CHECKS} things you checked and what you found")
@@ -132,7 +128,7 @@ class Finish:
                            "request. Lists, tables, quotes and code blocks work. Links, mentions, images, HTML and diagrams "
                            "do not", maxLength=REVIEW),
             "checked": {"type": "array", "minItems": 1, "maxItems": MOST_CHECKS, "description": (
-                "Required with review. What you checked and what you found, listed under it. Most important first"),
+                "What you checked and what you found, shown as a list under review. Leave it out if review already says it"),
                 "items": text("One short line, such as: Two saves at once in `store.py`: the lock covers both", maxLength=CHECK)},
             "comments": {"type": "array", "description": "The bugs you found, each posted on its line", "items": {
                 "type": "object", "required": ["path", "line", "severity", "title", "explanation"], "properties": {

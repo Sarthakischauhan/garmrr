@@ -19,7 +19,7 @@ There is one agent for each pull request. Commits, commands and comments all wak
 - **Cache:** the prompt and tools are the same in every run of a session, and messages are only added. A provider can then reuse its cache of the earlier runs while it still has it.
 - **Sandbox:** new every time. Nothing is kept in it.
 
-Each run starts with a message that names its commit and leaves out the title, description, rules, guidance and feedback that did not change. If earlier runs are dropped, it gets them back. Without the file the agent still works, it only starts from nothing. Dry runs have no session.
+Each run starts with a message that names its commit and leaves out the title, description, commit messages, linked issues, conversation, rules, guidance and feedback that did not change. If earlier runs are dropped, it gets them back. Without the file the agent still works, it only starts from nothing. Dry runs have no session.
 
 ## What the agent has
 

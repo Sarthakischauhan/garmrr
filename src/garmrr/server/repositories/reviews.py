@@ -75,6 +75,10 @@ class Reviews:
                                 (json.dumps(data), data["status"], data["published"], key))
             print(json.dumps({"run": key, "status": data["status"], "published": data["published"]}), flush=True)
 
+    def reports(self, path):
+        rows = self.db.execute("SELECT report FROM runs WHERE path=? AND status!='running'", (path,))
+        return [json.loads(report) for (report,) in rows]
+
     def finished_runs(self):
         return self.db.execute("SELECT id,path,status,report FROM runs WHERE status!='running' ORDER BY rowid").fetchall()
 

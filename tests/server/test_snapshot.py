@@ -132,7 +132,7 @@ class WorkerTests(unittest.TestCase):
                 return httpx.Response(404)
             if path.endswith("/files"):
                 return httpx.Response(200, json=files)
-            if path.endswith(("/comments", "/reviews", "/reactions")):
+            if path.endswith(("/comments", "/reviews", "/reactions", "/commits")):
                 return httpx.Response(200, json=[])
             return httpx.Response(200, json=pr)
 

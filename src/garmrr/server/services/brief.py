@@ -13,6 +13,7 @@ from garmrr.server.adapters.github.snapshot import prepare
 from garmrr.server.models import presentation
 from garmrr.server.models.config import GUIDANCE
 from garmrr.server.services import profiles, skills
+from garmrr.server.services.conversation import discussed
 from garmrr.server.services.feedback import learn, still_open
 from garmrr.server.settings import Settings
 
@@ -38,6 +39,11 @@ def agent_input(target, config, review_id, files, since, known=()):
               exclude=config.get("exclude", []), open_findings=[], review=target.commits, reviewed_files=[*known],
               rules=file_rules(config, files or known), ask=target.ask and target.ask.data,
               so_far=presentation.about(target.shown) if since or target.ask else None)
+    if files or target.ask:
+        pr["author"] = (target.pr.get("user") or {}).get("login")
+        pr["commits"], pr["issues"] = pull.commits(), pull.issues()
+        if not target.ask or target.ask.root:
+            pr["conversation"] = discussed(target.talk)
     if not since:
         pr["available_labels"] = pull.available_labels(config.get("labels"), pr.get("labels") or ())
     if files or target.ask:

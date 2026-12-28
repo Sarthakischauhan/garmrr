@@ -23,6 +23,11 @@ def cost(model, usage):
                      cache_write_tokens=usage.get("cache_write_tokens") or 0)
 
 
+def price(session):
+    """What a finished run cost, or 0 if that is not known."""
+    return (spent([session, *(session.get("helpers") or ())]) or {}).get("cost") or 0
+
+
 def spent(sessions):
     used = [(who.get("model"), who["usage"]) for who in sessions if (who.get("usage") or {}).get("prompt_tokens")]
     if not used:
