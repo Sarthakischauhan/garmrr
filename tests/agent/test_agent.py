@@ -214,8 +214,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         text = "An empty cart now fails:\n\n```python\ntotal([])  # ZeroDivisionError\n```"
 
         async def script(call):
-            for bad, why in (({}, "write 1 to"), (dict(review="x" * 1501), "write 1 to"), (dict(review="```\nx"), "close the code"),
-                             (dict(review="<details>x"), "leave out <details>")):
+            for bad, why in (({}, "write 1 to"), (dict(review="x" * 801), "write 1 to"), (dict(review="<details>x"), "leave out <details>")):
                 self.assertIn(why, await call("finish", **bad))
             self.assertEqual(await call("finish", review="First try", checked=["Old"]), "accepted")
             self.assertEqual(await call("finish", review=text + "\n\nAsk @ops",

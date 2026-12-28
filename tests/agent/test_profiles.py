@@ -8,6 +8,7 @@ import httpx
 
 from garmrr.agent.models.profile import Profile, parse
 from garmrr.agent.profiles import BUNDLED, LEAD
+from garmrr.agent.prompts import AGENT
 from garmrr.agent.settings import RunPolicy
 from garmrr.server.adapters.github.pull_request import PullRequest
 from garmrr.server.services import profiles
@@ -91,6 +92,11 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(mine.introduce("THE RULES").endswith("THE RULES"))
         self.assertIsNone(RunPolicy().allowed(mine.model))
         self.assertEqual(RunPolicy(profile_models=["openai:huge"]).allowed(mine.model), "openai:huge")
+
+    def test_the_base_prompt_leaves_the_voice_to_the_profile(self):
+        self.assertIn("# How you write", BUNDLED[LEAD].instructions)
+        self.assertNotIn("# How you write", AGENT)
+        self.assertEqual(set(BUNDLED), {"reviewer", "scout", "health"})
 
     def test_this_repository_has_no_broken_profiles(self):
         for path in Path(".agents/profiles").glob("*.y*ml"):

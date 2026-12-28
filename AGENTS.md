@@ -36,7 +36,7 @@ uvx ruff@0.14.9 check
 - Pull request code runs only inside the Sprite sandbox; nothing it returns is trusted.
 - Commits, commands and comments all wake the same agent through `wake`, with one prompt and one set of tools. Never add a second path for one of them.
 - The agent hands in its whole review once, through `finish`. Its tools check only what GitHub or safety needs. Trust the model with the rest.
-- Prompts hold job rules; profiles hold character/model/tools (repos may override profiles, never prompts).
+- Prompts hold job rules; profiles hold character, way of writing, model and tools (repos may override profiles, never prompts).
 - Raise `VERSION` in `agent/version.py` when a change should make reviews different.
 - Limits live in `runs.yaml`; reaching one posts what the agent had handed in.
 - Use Conventional Commits (`fix(review): ...`); CI checks every non-merge commit. Never commit `.env` or `app.pem`. Commits carry only the person who asked for them as author.
