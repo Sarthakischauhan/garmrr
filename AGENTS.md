@@ -4,7 +4,7 @@
 
 Self-hosted GitHub App with one persistent Symphony agent per pull request. It works in an isolated Fly Sprite sandbox and decides itself how to look and what to say. A wrong finding costs more trust than a missed one.
 
-Flow: GitHub -> Cloudflare Worker -> Queue -> `POST /jobs` -> one Fly Sprite per PR -> posted review (a Durable Object holds the lease; GitHub is the durable record, every step must be idempotent, and losing the disk may cost the agent its memory but nothing else).
+Flow: GitHub -> Cloudflare Worker -> Queue -> `POST /jobs` -> one Fly Sprite per PR -> posted review (a Durable Object holds the lease; GitHub is the durable record, every step must be idempotent, and losing the disk may cost the agent its history but nothing else).
 
 `src/` holds `garmrr/` (the Python package), `worker/` (Cloudflare Worker + Durable Object) and `web/` (the review queue it serves, `web/app/`, no build step). This is a Python project: `web/` may import the `sample/` data of `worker/`, nothing else crosses between the three. Keep the root small.
 

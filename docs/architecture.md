@@ -7,18 +7,18 @@ What happens to an event, what the agent can reach and where data goes. The [pac
 1. GitHub calls the Cloudflare Worker, which checks the signature and puts the event on a Queue. The Queue delivers it to `/jobs` on garmrr with a second signature.
 2. garmrr claims a 90-second lease for the pull request from a Durable Object and renews it while it works. Only one job per PR runs at a time. A job gets three attempts, or one if the model account is out of quota. Then garmrr says so in a comment on the pull request. See [failure behavior](render.md#failure-behavior-and-limits).
 3. The pull request service reads `.garmrr.json` and the [profiles](usage.md#profiles) with their skills from the base branch. It prepares the code when `REPO_TOOLS=true`.
-4. The pull request's agent wakes up with [what it remembers](#what-the-agent-remembers) and one message that says what is new: commits to review, something a person asked, or both. It decides itself what to open, run and test. When it has made up its mind it calls `finish` with everything at once: the text, a comment for each bug, the labels, the earlier findings to close and notes for itself. Calling it again replaces that. garmrr only checks what GitHub needs: that each comment sits on a changed line and is not one it already made. If someone asked something, the last message of the agent is the reply.
+4. The pull request's agent wakes up with [the history of its session](#sessions) and one message that says what is new: commits to review, something a person asked, or both. It decides itself what to open, run and test. When it has made up its mind it calls `finish` with everything at once: the text, a comment for each bug, the labels and the earlier findings to close. Calling it again replaces that. garmrr only checks what GitHub needs: that each comment sits on a changed line and is not one it already made. If someone asked something, the last message of the agent is the reply.
 5. garmrr filters exact repeats, ranks high severity first and publishes every eligible finding. It checks the head before publication. A running model call can finish after a push. GitHub writes and SQLite commits are separate, so the bot checks for an existing review marker on retry.
 
-## What the agent remembers
+## Sessions
 
 There is one agent for each pull request. Commits, commands and comments all wake it the same way, with the same prompt and tools. Only the message differs.
 
-- **File:** each pull request has one JSONL file in `SESSION_DIR` (`/data/sessions` in Docker). Every message is added as a line after each turn, so a run that a push, a limit or a crash cut short is kept too. It can contain source, comments and tool output. A file that nobody used for 30 days is deleted.
-- **Context:** the next time, Symphony starts the session from that file, without anything the agent can read again: diffs, files and the output of commands. What stays is what it said and what it handed in: its comments, what it closed and why, and its notes. At most `worker.memory_chars` come back, newest first.
+- **File:** each pull request has one session with a fixed ID, and one JSONL file for it in `SESSION_DIR` (`/data/sessions` in Docker). Every message, tool call and result is added as a line after each turn, so a run that a push, a limit or a crash cut short is kept too. garmrr never deletes these files, and they can contain source, comments and tool output.
+- **Next run:** a commit, command or question loads that file by its ID and goes on from it, the way Symphony's coding agent resumes a session. When the context of the model is 80% full, Symphony replaces the earlier runs with a short summary. If that is not enough, it drops the oldest tool results of this run.
 - **Sandbox:** new every time. Nothing is kept in it.
 
-Conclusions belong to the commit they were made on, which the file names each time. Without the file the agent still works, it only starts from nothing. Dry runs do not remember.
+Each run starts with a message that names its commit. Without the file the agent still works, it only starts from nothing. Dry runs have no session.
 
 ## What the agent has
 
@@ -45,7 +45,7 @@ The Worker also serves the [review queue](queue.md). It is on the Worker because
 
 ## Limits
 
-- A renamed file without changes counts as reviewed. Other files without a patch are skipped. When a session fills the context of the model, Symphony drops the oldest tool results and keeps the first message.
+- A renamed file without changes counts as reviewed. Other files without a patch are skipped. When a session fills the context of the model, earlier runs go first, then the oldest tool results. The message that started this run always stays.
 - Whether something is a bug is up to the model. No second check runs before a comment is posted, so read a finding before you act on it. Bugs caused by deleted code are posted on the removed line.
 - Everything people write goes through the same queue. The Worker marks it as a `question` (it mentions garmrr) or a `comment` (a reply in a thread). If garmrr is already working on that pull request it is a `steer`: the running job reads it from GitHub and passes it to Symphony's inbox, and the agent gets it at its next turn. The message stays in the queue until the comment is answered. If the agent never saw it, it becomes the next job, so nothing is lost.
 - Each event gets three attempts, then garmrr comments that it gave up. If the model account is out of quota, it gives up after one. A new command allows another. SQLite keeps finished commits, the last reviewed commit per PR and answered comments. Base-only changes do not trigger review.

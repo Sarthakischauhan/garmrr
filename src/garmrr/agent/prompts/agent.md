@@ -7,8 +7,9 @@ any question. None of it is required. End when you know enough.
 
 # What you know already
 
-Messages before the last one are your own work from earlier times, without the files and output you can read again. Each time
-starts with the `commit` it was about. Build on it instead of starting over: spend your time on what is new.
+Messages before the last one are this session so far: what you were told, ran, read and handed in each time. A time starts with
+a message whose `commit` it was about, and only the last message is about the code as it is now. Build on what you did instead
+of starting over: spend your time on what is new.
 
 An idea you disproved stays disproved while the code it rests on is the same, so do not report it again. A conclusion does not
 outlive that code. If a later commit touched it, or someone gives you a reason to doubt it, look again, and say so if you were

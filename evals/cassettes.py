@@ -18,14 +18,14 @@ class Cassettes:
         text = json.dumps(dict(request, tools=sorted(request["tools"])), ensure_ascii=False, sort_keys=True)
         return self.folder / f"review-{hashlib.sha256(text.encode()).hexdigest()[:24]}.json"
 
-    async def __call__(self, model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), memory=None):
+    async def __call__(self, model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), history=None):
         profiles = [profile, *(helper for addon in addons for helper in addon.profiles.values())]
         path = self.path(dict(model=model, effort=policy().defaults.reasoning_effort,
                               system=prompt, profiles=repr(profiles), data=data, tools=[t.name for t in tools]))
         if self.mode == "replay":
             record = dict(json.loads(path.read_text()), model=model)
         else:
-            record = await self.run(model, prompt, data, tools, limits, outcome, profile, addons, memory)
+            record = await self.run(model, prompt, data, tools, limits, outcome, profile, addons, history)
         if self.mode == "record":
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(record, ensure_ascii=False, indent=1))

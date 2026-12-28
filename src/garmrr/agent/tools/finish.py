@@ -1,7 +1,4 @@
-"""What the agent hands in at the end: the text people read first, its comments on the code, and earlier findings to close.
-
-Its `notes` are for itself. They are kept because the call is part of the session, so nothing here has to store them.
-"""
+"""What the agent hands in at the end: the text people read first, its comments on the code, and earlier findings to close."""
 
 from core_harness import Tool
 
@@ -11,9 +8,9 @@ from garmrr.agent.models.evidence import check, is_test, schema
 from garmrr.agent.models.markdown import prose
 from garmrr.agent.models.text import sanitize
 
-SHORTEST, REVIEW, CHECK, REASON, NOTE = 200, 800, 160, 300, 300
+SHORTEST, REVIEW, CHECK, REASON = 200, 800, 160, 300
 OPTIONAL = {"side", "start_line", "suggestion"}
-MOST_LABELS, MOST_CHECKS, MOST_NOTES = 3, 4, 12
+MOST_LABELS, MOST_CHECKS = 3, 4
 
 
 def room(rows):
@@ -22,13 +19,13 @@ def room(rows):
 
 class Finish:
     def __init__(self, cite, anchors=(), labels=(), findings=(), prior=(), limit=REVIEW,
-                 only_high=False, reviewing=True, remembers=False):
+                 only_high=False, reviewing=True):
         self.cite, self.anchors, self.limit = cite, anchors, limit
         self.only_high, self.reviewing = only_high, reviewing
         self.known = {(p.get("path"), heading(p.get("body") or "")) for p in prior}
         self.names = {item["name"].casefold(): item["name"] for item in labels}
         self.open = {f["id"]: f for f in findings}
-        self.remembers, self.misplaced = remembers, False
+        self.misplaced = False
         self.text, self.checked, self.comments, self.labels, self.settled = None, [], [], [], []
 
     @property
@@ -40,7 +37,7 @@ class Finish:
     def done(self):
         return bool(self.text and self.checked and not self.misplaced)
 
-    async def finish(self, review=None, checked=None, comments=None, labels=None, close=None, notes=None):
+    async def finish(self, review=None, checked=None, comments=None, labels=None, close=None):
         wrong = []
         for part in (self.write(review), self.cover(checked), self.place(comments), self.label(labels),
                      *map(self.settle, close or ())):
@@ -143,11 +140,6 @@ class Finish:
                                        "so include them all with their indentation"),
                 }}},
         }
-        if self.remembers:
-            properties["notes"] = {"type": "array", "maxItems": MOST_NOTES, "description": (
-                "For yourself, the next time you are woken. Nobody else sees them. Ideas you dropped, each with the line that "
-                "disproved it. What you traced and how it ended. What you still doubt"), "items": text(
-                "One idea or path, with file and line", maxLength=NOTE)}
         if self.names:
             properties["labels"] = {"type": "array", "maxItems": MOST_LABELS, "items": {"type": "string"},
                                     "description": "Names from available_labels that clearly describe the whole pull request"}
@@ -161,7 +153,7 @@ class Finish:
                     "reason": text("What convinced you, in one or two plain sentences for the thread", maxLength=REASON),
                     "evidence": schema("head"),
                 }}}
-        required = [*(["review", "checked"] if self.reviewing else []), *(["notes"] if self.remembers else [])]
+        required = ["review", "checked"] if self.reviewing else []
         return Tool(self.finish, name="finish", description=(
             "Hand in the review when you are done looking and have made up your mind. "
             "Calling it again replaces what you give it."

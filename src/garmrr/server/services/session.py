@@ -27,14 +27,14 @@ class Result:
     unread: int = 0
 
 
-async def review(pr, files, record, sandbox, started, listen=None, memory=None):
+async def review(pr, files, record, sandbox, started, listen=None, history=None):
     seconds = policy().worker.review_seconds
     if seconds is not None:
         seconds -= time.monotonic() - started
         if seconds <= 0:
             late = f"Time limit reached, {SO_FAR}"
             return Result() if not pr["review"] else Result(review=pr.get("so_far"), warnings={late}, unread=len(files))
-    report = await review_files(pr, files, sandbox, seconds, listen=listen, memory=memory)
+    report = await review_files(pr, files, sandbox, seconds, listen=listen, history=history)
     record["session"] = {k: report.get(k) for k in ("coverage", "harness", "session", "stopped", "unread")}
     session, stopped = report.get("session") or {}, report.get("stopped")
     sessions = [dict(session, profile="reviewer"), *(session.get("helpers") or ())]

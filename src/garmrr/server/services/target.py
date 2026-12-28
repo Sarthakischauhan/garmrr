@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from garmrr.agent.memory import Memory
+from garmrr.agent.history import History
 from garmrr.server.adapters.github.pull_request import PullRequest
 from garmrr.server.repositories.reviews import Reviews
 from garmrr.server.services.conversation import Ask
@@ -23,7 +23,7 @@ class Target:
     commits: bool = True
     ask: Ask | None = None
     listen: Callable | None = None
-    memory: Memory | None = None
+    history: History | None = None
 
     @property
     def sha(self):

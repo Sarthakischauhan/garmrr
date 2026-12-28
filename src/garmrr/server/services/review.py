@@ -28,7 +28,7 @@ async def run(target, config, record, since, full):
     async with machine as sandbox:
         results = session.Result(review=pr["so_far"])
         if chosen or target.ask:
-            results = await session.review(pr, chosen, record, sandbox, started, target.listen, target.memory)
+            results = await session.review(pr, chosen, record, sandbox, started, target.listen, target.history)
     comments = rank(results.comments)
     if publish and comments:
         comments = unseen(pull, comments)

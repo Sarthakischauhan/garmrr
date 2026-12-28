@@ -9,7 +9,7 @@ from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
-VERSION = "0.0.8"
+VERSION = "0.0.9"
 
 
 def fingerprint(folder):

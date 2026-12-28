@@ -45,7 +45,7 @@ Mention `@garmrr` anywhere in a comment, or reply to one of its findings. It wor
 | `@garmrr check the retries again` | Checks that part, posts any bug on its line and tells you how it went |
 | `@garmrr can you go over all of this again` | Reviews the whole pull request and updates the verdict |
 
-It is the same agent that reviews, and it remembers its earlier work on the pull request for 30 days. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still comments on a bug that it comes across on an open pull request.
+It is the same agent that reviews, and it goes on from its earlier work on the pull request. It decides what your request takes. Most get only a reply, in the thread where you asked. It changes the verdict only after reviewing the whole pull request because you asked, but still comments on a bug that it comes across on an open pull request.
 
 - You can add to a request or correct it while garmrr works, also during an automatic review. It takes that into account from its next step, and answers everything in one reply. A question in another thread waits for its own turn.
 - It reads the last 12 comments by the team and itself, so "that" and "why?" work.
