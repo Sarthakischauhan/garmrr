@@ -18,12 +18,13 @@ def address():
             host = httpx.get("http://tunnel:2000/quicktunnel").json()["hostname"]
             found = httpx.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
                               headers={"Accept": "application/dns-json"}).json()
-            if found.get("Answer"):
+            exists = any(answer["type"] == 1 for answer in found.get("Answer", ()))
+            if exists and httpx.get("http://tunnel:2000/ready").is_success:
                 return "https://" + host
         except (httpx.TransportError, ValueError, KeyError):
             pass
         time.sleep(1)
-    raise SystemExit(f"Cloudflare gave the address {host}, but it does not exist. GitHub was not changed. Try again later"
+    raise SystemExit(f"Cloudflare gave the address {host}, but it does not work. GitHub was not changed. Try again later"
                      if host else "The tunnel did not start. See: docker compose logs tunnel")
 
 
