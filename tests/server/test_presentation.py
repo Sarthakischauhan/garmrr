@@ -103,6 +103,26 @@ class PresentationTests(unittest.TestCase):
         body = presentation.inline(BUG)["body"]
         self.assertEqual(presentation.posted("a|b.py", 3, body), {k: v for k, v in BUG.items() if k != "side"})
 
+    def test_a_long_reply_keeps_its_code_block(self):
+        drawing = json.dumps({"source": "https://excalidraw.com", "elements": [dict(id=n, type="rectangle") for n in range(900)]}, indent=1)
+        self.assertGreater(len(drawing), 30_000)
+        self.assertIn(f"```json\n{drawing}\n```", presentation.reply(f"The flow, @dev:\n\n```json\n{drawing}\n```"))
+
+    def test_a_reply_that_does_not_fit_ends_after_a_whole_line(self):
+        rows = [f"row {n} <b> of the file" for n in range(9000)]
+        shown = presentation.reply("\n".join(["Here:", "```", *rows, "```"]))
+        head, _, end = shown.rpartition("\n```\n\n")
+        self.assertEqual(end, presentation.CUT)
+        self.assertIn(head.splitlines()[-1], rows)
+        self.assertGreater(len(shown), 40_000)
+
+    def test_a_posted_answer_fits_in_a_comment_after_escaping(self):
+        for answer in ("<" * 49_800, "<b> & @dev\n" * 5000, "x" * 200_000, "```\n" + "<" * 60_000, "~~~\n" * 12_000):
+            with self.subTest(answer[:12]):
+                body = presentation.said([1, 2, 3], ["<" * 4000] * 3, answer)
+                self.assertLess(len(body), 65_536)
+                self.assertTrue(body.endswith(presentation.CUT))
+
     def test_tricks_are_commands(self):
         def said(word):
             return commands([dict(id=5, body="/garmrr " + word, author_association="OWNER")])
