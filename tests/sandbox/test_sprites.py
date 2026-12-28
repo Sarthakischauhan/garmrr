@@ -53,6 +53,16 @@ class SpriteTests(unittest.IsolatedAsyncioTestCase):
         url = "https://api.example/v1/sprites/garmrr-1/policy/network"
         self.assertEqual([call[:3] for call in seen[:2]], [("POST", url, "Bearer fixture"), ("GET", url, "Bearer fixture")])
 
+    async def test_the_saved_policy_may_have_another_order_but_nothing_else(self):
+        a, b = ({"domain": host, "action": "allow"} for host in ("a.org", "b.org"))
+        everything = {"domain": "*", "action": "allow"}
+        with patch.object(sprites, "network", AsyncMock(return_value=[b, a])) as network:
+            await sprites.Sprite(None, 0).allow_network("a.org", "b.org")
+            for wrong in ([a], [a, a], [a, b, everything], [a, everything], None):
+                network.return_value = wrong
+                with self.subTest(wrong), self.assertRaisesRegex(RuntimeError, "not confirmed"):
+                    await sprites.Sprite(None, 0).allow_network("a.org", "b.org")
+
     async def test_sweep_only_expired_review_sprites(self):
         old = "garmrr-1000000000-" + "a" * 20
         live = "garmrr-9999999999-" + "b" * 20

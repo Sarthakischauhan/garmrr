@@ -55,7 +55,8 @@ class Sprite:
     async def allow_network(self, *hosts, methods=None):
         limit = {"methods": methods} if methods else {}
         rules = [{"domain": h, "action": "allow", **limit} for h in hosts] or [{"domain": "*", "action": "deny"}]
-        if await network(self.box, rules) != rules:
+        saved = await network(self.box, rules) or []
+        if len(saved) != len(rules) or not all(rule in saved for rule in rules):
             raise RuntimeError("Sprite network policy was not confirmed")
 
 

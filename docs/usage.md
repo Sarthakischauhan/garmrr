@@ -171,7 +171,7 @@ sandbox:
   hosts: [pypi.org, files.pythonhosted.org, registry.npmjs.org]
 ```
 
-The agent then installs what it needs itself. The hosts open once the clone token is gone, and Fly lets only `GET` and `HEAD` through, so code cannot be uploaded to them. A URL can still carry a little text, so list package registries and not sites where a stranger can read the requests. Installing from a git repository does not work. Run `garmrr sandbox-check` after a change. It tries every host. Docker sandboxes never have a network.
+The agent then installs what it needs itself. The hosts open once the clone token is gone, and Fly lets only `GET` and `HEAD` through, so code cannot be uploaded to them. A URL can still carry a little text, so list package registries and not sites where a stranger can read the requests. Installing from a git repository does not work. Run `garmrr sandbox-check` after a change. It tries every host except wildcards such as `*.npmjs.org`. Docker sandboxes never have a network.
 
 To read a web page or the documentation of a library, use an [outside service](#outside-services) instead.
 

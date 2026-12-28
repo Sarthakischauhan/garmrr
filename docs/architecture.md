@@ -69,7 +69,7 @@ Run `uv sync --locked --all-extras` and activate the environment.
 | `garmrr send <PR link>` | Send a signed event to a local edge, as GitHub would |
 | `garmrr trace-check` | Send a test trace to Langfuse |
 | `garmrr review --local --base main` | Send tracked changes relative to main for a patch review without GitHub writes |
-| `garmrr sandbox-check` | Try the clone, the network block and every host in `sandbox.hosts` on a real Fly Sprite |
+| `garmrr sandbox-check` | Try the clone, the network block and the hosts in `sandbox.hosts` on a real Fly Sprite |
 | `garmrr replay REVIEW_ID` | Inspect a stored report, including sessions, without rerunning a model |
 | `garmrr eval --help` | Replay labeled cases from a checkout |
 | `garmrr serve` | Start garmrr on port 8080 |
