@@ -5,7 +5,7 @@ from html import escape
 
 from core_ai.models.pricing import format_cost
 
-from garmrr.agent.models.markdown import fold, prose
+from garmrr.agent.models.markdown import fold, written
 from garmrr.agent.models.text import guard, redact
 
 ABOUT = "<!-- garmrr-about -->", "<!-- /garmrr-about -->"
@@ -60,29 +60,13 @@ def failure(kind, reason):
     return f"## 🐾 Garmr couldn't {what}\n\n{why}"
 
 
-def fitted(text, room):
-    """A reply that is too long ends after a whole line, with its code block closed."""
-    if len(text) <= room:
-        return text
-    room -= len(CUT) + 6  # The note, and what closes a code block.
-    kept = text[:room].rpartition("\n")[0] or text[:room]
-    open_block = sum(row.startswith("```") for row in kept.splitlines()) % 2
-    return kept + "\n```" * open_block + "\n\n" + CUT
-
-
-def safe(text):
-    try:
-        return prose(text, len(text))
-    except ValueError:
-        rows = (guard(row).replace("~~~", "\\~~~") for row in redact(text).strip().splitlines())
-        return "\n".join(rows) or "I have no answer to this one."
-
-
 def reply(text):
-    room = ANSWER
-    while len(shown := safe(fitted(text, room))) > ANSWER:  # Escaping makes a text longer.
+    """A reply that is too long ends after a whole line."""
+    shown, room = written(text), ANSWER - len(CUT) - 2
+    while len(shown) > ANSWER:  # Escaping makes a text longer.
+        shown = written(text[:room].rpartition("\n")[0] or text[:room]) + "\n\n" + CUT
         room = room * 3 // 4
-    return shown
+    return shown or "I have no answer to this one."
 
 
 def quoted(questions):
@@ -105,7 +89,7 @@ def settled(finding, resolved):
     return "\n\n".join(filter(None, (
         f"{FIXED}\n{finding['reason']}",
         f"🐾 **Fixed{f' in {commit}' if commit else ''}.**",
-        fix and fold(f"`{where.replace('`', '')}`", f"{fence}diff\n{redact(rows)}\n{fence}"),
+        fix and fold(f"<code>{escape(where)}</code>", f"{fence}diff\n{redact(rows)}\n{fence}"),
         stuck,
     )))
 
