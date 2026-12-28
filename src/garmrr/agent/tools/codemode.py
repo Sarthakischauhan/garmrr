@@ -62,6 +62,6 @@ class Codemode:
             "found = await asyncio.gather(*[spawn_agent(prompt=f'Who calls {name}?', background=False) for name in names])\n"
             f"print([text for text in found if 'src/' in text])\nUp to {CALLS} calls. No files, network or packages of its own: "
             "use `bash` to work with files. What `bash` returns ends with a line such as `exit=0`. "
-            "`report` and `finish` are not available, so read what a script found before you report it."
+            "`finish` is not available, so read what a script found before you rely on it."
         ), parameters={"type": "object", "required": ["code"], "properties": {
             "code": {"type": "string", "description": "Python with top-level await"}}})

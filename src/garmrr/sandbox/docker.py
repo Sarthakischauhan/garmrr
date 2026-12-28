@@ -1,6 +1,6 @@
 """A disposable container for a review whose source is on this host. No mounts and no host shell.
 
-It starts with the first command. A command that asks for a fresh copy gets a new container.
+It starts with the first command.
 """
 
 import asyncio
@@ -104,15 +104,12 @@ class Sandbox:
     async def text(self, path, revision):
         return await asyncio.to_thread(self.source.text, path, revision)
 
-    async def bash(self, command, fresh=False):
+    async def bash(self, command):
         async with self.lock:
             if self.remaining == 0:
                 raise RuntimeError("Sandbox command budget exhausted")
             if self.remaining is not None:
                 self.remaining -= 1
-            if fresh and self.run is not None:
-                await self.stack.aclose()
-                self.run = None
             if self.run is None:
                 data = await asyncio.to_thread(archive, self.source)
                 self.run = await self.stack.enter_async_context(docker_shell(data, self.limits))

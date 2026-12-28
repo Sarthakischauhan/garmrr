@@ -2,11 +2,11 @@
 
 <h1 align="center">garmrr</h1>
 
-<p align="center">A self-hosted GitHub App that reviews pull requests and backs up every bug it reports.</p>
+<p align="center">A self-hosted GitHub App that reviews pull requests and remembers each one until it is merged.</p>
 
 <p align="center"><a href="docs/setup.md">Setup</a> · <a href="docs/usage.md">Usage</a> · <a href="docs/queue.md">Review queue</a> · <a href="docs/architecture.md">How it works</a> · <a href="docs/render.md">Free hosting</a> · <a href="docs/CONTRIBUTING.md">Contributing</a> · <a href="docs/SECURITY.md">Security</a></p>
 
-- **Evidence for every bug.** A finding must sit on a changed line and quote code that is really there. With a sandbox, garmrr also runs a test on the old and the new code to reproduce the bug.
+- **One agent per pull request.** It reads, runs and tests what it wants, then hands in its review once. On the next push it goes on from what it knew.
 - **It reads beyond the diff:** callers, tests, history and the version before the change.
 - **It follows up.** On new commits it checks its open findings again, shows what fixed them and resolves the conversation. Reply to a finding to discuss it.
 - **It says whether the change looks safe to merge.** Approving and blocking are off until you turn them on, and it never merges.

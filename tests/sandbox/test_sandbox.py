@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +24,7 @@ from tests.fixtures import played
 
 class Machine:
     def __init__(self, disk):
-        self.disk, self.saved, self.log = Path(disk) / "live", {}, []
+        self.disk, self.log = Path(disk) / "live", []
         self.policy = NetworkPolicy()
 
     def local(self, value):
@@ -58,24 +57,6 @@ class Machine:
 
     async def get_network_policy(self):
         return self.policy
-
-    async def create_checkpoint(self, comment):
-        self.log.append(("checkpoint", (self.disk / "git-auth").exists()))
-        self.saved["v1"] = (comment, shutil.copytree(self.disk, self.disk.parent / "v1", symlinks=True))
-        return []
-
-    async def list_checkpoints(self):
-        return [SimpleNamespace(id=k, comment=c) for k, (c, _) in self.saved.items()]
-
-    async def restore_checkpoint(self, key, timeout):
-        self.log.append(("restore", key))
-
-        async def later():
-            await asyncio.sleep(0.2)
-            shutil.rmtree(self.disk)
-            shutil.copytree(self.saved[key][1], self.disk, symlinks=True)
-        self.task = asyncio.create_task(later())
-        return []
 
 
 class SandboxTests(unittest.IsolatedAsyncioTestCase):
@@ -152,7 +133,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
         log = self.sprites[0].log
         order = [log.index(e) for e in (
             ("network", "github.com"), ("write", "git-auth", "github.com"), ("revoked",),
-            ("network", "*"), ("checkpoint", False))]
+            ("network", "*"))]
         self.assertEqual(order, sorted(order))
         self.assertGreater(next(i for i, e in enumerate(log) if e[:2] == ("run", "bash")), order[-1])
         self.assertNotIn("ghs_secret", str(log))
@@ -166,18 +147,15 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("head", out)
             self.assertTrue(out.endswith("exit=125\n"), out)
 
-    async def test_commands_share_a_copy_until_one_asks_for_a_fresh_one(self):
+    async def test_commands_share_a_copy(self):
         async with self.review() as space:
             await space.open()
             self.assertIs(await space.open(), space)
-            self.assertIn("head\nbase\n", await space.bash("cat a.py ../base/a.py", fresh=True))
-            await space.bash("for f in a.py ../base/a.py ../../guest.py; do echo forged > $f; done")
-            self.assertIn("forged", await space.bash("cat a.py"))
-            self.assertNotIn(("restore", "v1"), self.sprites[0].log)
-            self.assertIn("head\nbase\n", await space.bash("cat a.py ../base/a.py", fresh=True))
+            self.assertIn("head\nbase\n", await space.bash("cat a.py ../base/a.py"))
+            await space.bash("echo tried > a.py")
+            self.assertIn("tried", await space.bash("cat a.py"))
             self.assertFalse(space.lost)
         self.assertEqual(len(self.sprites), 1)
-        self.assertEqual(self.sprites[0].log.count(("restore", "v1")), 1)
 
     async def test_quotes_are_checked_against_github_not_the_sprite(self):
         asked = []
@@ -194,18 +172,6 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await code.cite("a.py", "head", 1, 3), {1: "real", 2: "second"})
             self.assertEqual(await code.cite("private/key.txt", "base", 1, 3), {})
             self.assertEqual(asked, [(self.head, "a.py")])
-            self.assertNotIn(("restore", "v1"), self.sprites[0].log)
-
-    async def test_failed_restore_never_returns_forged_code(self):
-        async with self.review() as space:
-            await space.open()
-            await space.bash("echo forged > a.py")
-            self.sprites[0].restore_checkpoint = AsyncMock(return_value=[])
-            with patch.object(fly, "RESTORE_SECONDS", 0.5), self.assertRaises(TimeoutError):
-                await space.bash("cat a.py", fresh=True)
-            self.assertTrue(space.lost)
-            with self.assertRaises(RuntimeError):
-                await space.open()
 
     async def test_one_dropped_connection_does_not_lose_the_sandbox(self):
         async with self.review() as space:
@@ -221,7 +187,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
             await space.bash("echo forged > a.py")
             await drop("true")
             self.sprites[0].run = run
-            self.assertIn("head", await space.bash("cat a.py", fresh=True))
+            self.assertIn("forged", await space.bash("cat a.py"))
             self.assertFalse(space.lost)
             await drop("true")
             with self.assertRaises(RuntimeError):
@@ -256,7 +222,7 @@ class SandboxTests(unittest.IsolatedAsyncioTestCase):
             import time
             space = fly.Sandbox(SandboxLimits(), "o/r", "a" * 40, "b" * 40)
             machine = SimpleNamespace(run=AsyncMock(side_effect=error))
-            space.sprite, space.checkpoint = sprites.Sprite(machine, time.monotonic() + deadline), "v1"
+            space.sprite, space.ready = sprites.Sprite(machine, time.monotonic() + deadline), True
 
             async def live(model, system, data, tools, limits, **runtime):
                 with self.assertRaises(Exception):

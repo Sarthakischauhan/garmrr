@@ -17,7 +17,7 @@ from core_ai.content import text_from_content
 from core_ai.types import Message
 from core_harness import COMPACTED_CONTEXT_MARK, NullPersistence, bound_tool_result
 
-KEPT = {"report", "finish", "spawn_agent", "message_agent"}
+KEPT = {"finish", "spawn_agent", "message_agent"}
 RESULT, SAID = 1500, 4000
 IDLE = 30 * 86400
 log = logging.getLogger(__name__)

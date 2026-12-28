@@ -13,7 +13,7 @@ from garmrr.agent.memory import Memory
 from garmrr.agent.prompts import HELPER
 from garmrr.agent.settings import Settings, policy
 
-OWN = ("spawn_agent", "message_agent", "report", "finish", "skill", "mcp")
+OWN = ("spawn_agent", "message_agent", "finish", "skill", "mcp")
 ENDED = ("agent_completed", "agent_failed")
 
 
@@ -42,7 +42,7 @@ class Subagents(SubagentAddon):
         self.equip, self.left = equip, policy().subagents
         self.rules = HELPER + "\n\n# Changed files\n\n" + "\n".join(f"- {file['filename']}" for file in files)
         self.deadline = None if seconds is None else time.monotonic() + seconds
-        self.helpers, self.answers = [], {name: [] for name in self.profiles}
+        self.helpers = []
         self.news = asyncio.Event()
 
     @property
@@ -89,8 +89,6 @@ class Subagents(SubagentAddon):
         helper = next((h for h in self.helpers if name in ENDED and h.id == payload.get("child_id")), None)
         if helper:
             helper.elapsed = time.monotonic() - helper.started
-            if helper.who and payload.get("output_text"):
-                self.answers[helper.who.name].append(payload["output_text"])
 
     async def after_turn(self, *, had_tool_calls, **_):
         running = [r.task for r in self.lead.child_tasks.values() if r.task and not r.task.done()]

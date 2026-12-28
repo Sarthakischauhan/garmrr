@@ -21,7 +21,7 @@ def call(id, name, **args):
 def work(word="race", output="x" * 9000):
     return [
         Message(role="user", content=json.dumps(dict(review=True, patches=["secret diff"], ask=dict(request="Look at locks")))),
-        Message(role="assistant", content="", tool_calls=[call("1", "bash", command="ls"), call("2", "report", title=word)],
+        Message(role="assistant", content="", tool_calls=[call("1", "bash", command="ls"), call("2", "finish", review=word)],
                 tool_call_metadata={"1": {"s": 1}, "2": {"s": 2}}, provider_state={"id": "old"}),
         Message(role="tool", content=output, tool_call_id="1"),
         Message(role="tool", content="refused: " + output, tool_call_id="2"),

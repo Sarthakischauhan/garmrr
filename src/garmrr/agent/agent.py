@@ -28,7 +28,6 @@ from garmrr.agent.tools.finish import REVIEW as LONGEST
 from garmrr.agent.tools.finish import Finish, room
 from garmrr.agent.tools.mcp import Mcp
 from garmrr.agent.tools.read_diff import ReadDiff
-from garmrr.agent.tools.report import Prover, Reporter
 from garmrr.agent.tools.skill import Skills
 from garmrr.agent.tracing import SHARED_CHARS, annotate, span
 
@@ -94,7 +93,7 @@ async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=
     return dict(record, model=model)
 
 
-async def review(model, pr, files, codebase, seconds=None, found=None, listen=None, memory=None):
+async def review(model, pr, files, codebase, seconds=None, listen=None, memory=None):
     budget, known = policy(), pr.get("reviewed_files", [])
     reviewable = pr.get("state", "open") == "open" and not pr.get("draft")
     shown, rest = fitting(files, budget.worker.patch_chars)
@@ -106,26 +105,22 @@ async def review(model, pr, files, codebase, seconds=None, found=None, listen=No
         limits["max_runtime_seconds"] = min(seconds, limits["max_runtime_seconds"] or seconds)
     profiles = pr.get("profiles") or BUNDLED
     lead, kit = profiles[LEAD], partial(equip, skills=pr.get("skills") or SKILLS)
-    prover = Prover(codebase.shell) if codebase.shell else None
-    name, _ = choose(model, lead)
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
         team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
-    reporter = Reporter(anchors, codebase.cite, prover, pr.get("prior", []), pr.get("min_severity"),
-                        found and (lambda finding: found(dict(finding, model=name))), team.answers if team else {})
-    ending = Finish(codebase.cite, pr.get("available_labels") or (), pr.get("open_findings") or (),
-                    LONGEST if pr.get("so_far") else room(len(anchors)), reporter, memory is not None)
+    ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
+                    LONGEST if pr.get("so_far") else room(len(anchors)), pr.get("min_severity") == "high",
+                    data["review"], memory is not None)
     bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes) if codebase.shell else None
     explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
     tools = [*(tool for tool in explore if lead.allows(tool.name)),
-             *kit(lead), diff.tool(), *([reporter.tool(), ending.tool()] if reviewable else [])]
+             *kit(lead), diff.tool(), *([ending.tool()] if reviewable else [])]
     steering = Steering(listen) if listen else None
     try:
         record = await run(
             model, AGENT + SETTLE * bool(ending.open), data, tools, limits, outcome=lambda: dict(
-                comments=reporter.comments, rejected=reporter.rejected,
-                unsettled=list(reporter.unsettled.values()), finished=ending.done,
-                proofs=len(prover.proofs) if prover else 0, review=ending.review,
+                comments=ending.comments, finished=ending.done,
+                review=ending.review,
                 labels=ending.labels, settled=ending.settled, unread=diff.unread, helpers=team.sessions if team else [],
             ), profile=lead, addons=[addon for addon in (team, steering) if addon], memory=memory,
         )
@@ -134,7 +129,7 @@ async def review(model, pr, files, codebase, seconds=None, found=None, listen=No
             await steering.close()
     heard = steering.heard if steering else []
     outcome = record["outcome"]
-    coverage = dict(mode=codebase.mode, tool_calls=len(record.get("tool_calls") or ()), proofs=outcome["proofs"])
+    coverage = dict(mode=codebase.mode, tool_calls=len(record.get("tool_calls") or ()))
     if codebase.warning:
         coverage["warning"] = codebase.warning
     session = dict(model=record["model"], session=record.get("session_id"), elapsed=record.get("elapsed"),
@@ -144,7 +139,6 @@ async def review(model, pr, files, codebase, seconds=None, found=None, listen=No
     return dict(summary=summarize(summary), review=outcome.get("review"),
                 reply=record["output_text"].strip() if pr.get("ask") or heard else None, heard=heard,
                 labels=outcome.get("labels") or [],
-                stopped=stopped, comments=rank(outcome["comments"]), rejected=outcome["rejected"],
-                unsettled=outcome.get("unsettled") or [], finished=outcome.get("finished", True),
+                stopped=stopped, comments=rank(outcome["comments"]), finished=outcome.get("finished", True),
                 settled=outcome.get("settled") or [], unread=outcome.get("unread") or [],
                 coverage=coverage, session=session)

@@ -19,13 +19,10 @@ that helps most with this pull request, then stop. Two reviews should look alike
 **Start with the effect**, not with what was edited. "Emails that failed while the mail server was down are now
 sent later instead of being lost" beats "Updates the queue handler and adds a retry helper with tests".
 
-**If there is a `focus`**, reply to it in `answer` and not here, even with "nothing stood out". Name the file for each point
-and what you would change.
-
 **Leave out** what the reader already has or does not need:
 
 - The title and description in other words, lists of files, a tour of functions, praise.
-- Bugs. `report` puts each one next to its line, and garmrr lists them under your text.
+- Bugs. Each goes in `comments`, next to its line, and garmrr lists them under your text.
 - A verdict or counts. garmrr adds those.
 - What you checked. That goes in `checked`.
 - Headings, unless the text has parts that people will look up separately.

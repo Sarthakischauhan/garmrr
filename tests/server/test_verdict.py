@@ -130,11 +130,9 @@ class VerdictTests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
 
-    def review(self, github, *found, labels=(), tools=True, live=False, **extra):
+    def review(self, github, *found, labels=(), tools=True, **extra):
         async def review(pr, files, sandbox=None, seconds=None, **runtime):
             self.sent, self.batch = pr, files
-            for finding in found if live else ():
-                await runtime["found"](finding)
             self.during = [c["body"] for c in github.said if c["user"] == BOT]
             return dict(summary="Change", comments=[*found], labels=list(labels), **extra)
 
@@ -157,35 +155,10 @@ class VerdictTests(unittest.TestCase):
     def again(self, github, word="/garmrr"):
         github.said.append(dict(id=len(github.said) + 1, body=word, author_association="OWNER", user={"login": "dev"}))
 
-    def test_a_live_finding_counts_once_in_the_verdict(self):
-        github = GitHub()
-        self.assertEqual(self.review(github, bug(), live=True), ["CHANGES_REQUESTED"])
-        self.assertEqual(len(github.threads), 1)
-        self.assertIn("1 new bug so far", self.during[-1])
-        self.assertIn("1 open bug to fix before merging", github.overview)
-
-    def test_a_profile_is_credited_only_for_what_this_review_found(self):
-        github, asked = GitHub(), dict(helpers=[dict(profile="product")])
-        self.review(github, dict(bug("medium", "First"), profile="product"), session=asked)
-        self.assertIn("asked `product` (drove 1 finding)", github.overview)
-        self.push(github, "b")
-        self.review(github, session=asked)
-        self.assertIn("First<br><sub>product profile</sub>", github.overview)
-        self.assertRegex(github.overview, "asked `product`\n")
-
     def test_clean_pull_request_is_approved(self):
         github = GitHub()
         self.assertEqual(self.review(github), ["APPROVED"])
         self.assertIn("safe to merge", github.overview)
-
-    def test_what_could_not_be_confirmed_is_named(self):
-        github = GitHub()
-        self.review(github, unsettled=[dict(path="a.py", title=f"Bug {n}") for n in range(3)])
-        self.assertIn("**Could not confirm**, so worth a look:\n\n- Bug 0 (`a.py`)\n- Bug 1 (`a.py`)\n- And 1 more\n", github.overview)
-        self.assertNotIn("safe to merge", github.overview)
-        self.push(github, "b")
-        self.review(github)
-        self.assertNotIn("Could not confirm", github.overview)
 
     def test_nothing_is_approved_or_blocked_by_default(self):
         github = GitHub({})
@@ -202,7 +175,6 @@ class VerdictTests(unittest.TestCase):
             ("file without a patch", dict(files=[*GitHub().files, {"filename": "big.bin"}]), {}),
             ("patch only", {}, dict(tools=False)),
             ("stopped early", {}, dict(stopped="max_tokens")),
-            ("open refusal", {}, dict(unsettled=[dict(path="a.py", title="Loses a token")])),
             ("no hand-in", {}, dict(finished=False)),
             ("lost sandbox", {}, dict(coverage={"warning": "sandbox unavailable"})),
             ("outside author", dict(author="CONTRIBUTOR"), {}),
@@ -698,7 +670,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.review(github, labels=["bug"]), ["APPROVED"])
 
     def test_only_known_labels_are_picked(self):
-        ending = Finish(None, [dict(name="Bug"), dict(name="docs")])
+        ending = Finish(None, labels=[dict(name="Bug"), dict(name="docs")])
         for names in (["nope"], ["bug"] * 4, [1], "bug"):
             self.assertIn("refused", asyncio.run(ending.finish(review="x", labels=names)))
         self.assertEqual(ending.labels, [])

@@ -12,7 +12,6 @@ import httpx
 
 from garmrr.server.adapters.github import auth
 from garmrr.server.adapters.github.pull_request import PullRequest
-from garmrr.server.models import presentation
 from garmrr.server.repositories.reviews import Reviews
 from garmrr.server.services import pull_request, session
 
@@ -72,13 +71,10 @@ class RestartTests(unittest.TestCase):
     def setUp(self):
         self.github, self.reviewed = GitHub(), []
 
-    def event(self, during=None, **env):
-        async def review(pr, files, sandbox=None, seconds=None, found=None, **_):
+    def event(self, **env):
+        async def review(pr, files, sandbox=None, seconds=None, **_):
             self.reviewed.append([f["filename"] for f in files])
             bug = dict(path="a.py", line=1, side="RIGHT", severity="high", body="**Breaks**")
-            if during:
-                await found(bug)
-                during()
             return {"summary": "Change", "comments": [bug]}
 
         db = sqlite3.connect(":memory:")
@@ -91,41 +87,6 @@ class RestartTests(unittest.TestCase):
         self.event()
         self.event()
         self.assertEqual((len(self.reviewed), len(self.github.reviews)), (1, 1))
-
-    def test_a_finding_is_posted_while_the_agent_still_works(self):
-        def during():
-            self.assertEqual([c["body"] for c in self.github.inline], [inline["body"]])
-            self.assertIn("1 new bug so far", self.github.comments[-1]["body"])
-            self.assertIn("Breaks", self.github.comments[-1]["body"])
-            self.assertEqual(self.github.reviews, [])
-
-        inline = presentation.inline(dict(path="a.py", line=1, side="RIGHT", severity="high", body="**Breaks**"))
-        self.event(during)
-        self.assertEqual((len(self.github.inline), len(self.github.reviews)), (1, 0))
-        shown, = self.github.comments
-        self.assertIn("1 open bug to fix before merging", shown["body"])
-        self.assertNotIn("so far", shown["body"])
-
-    def test_a_crash_after_a_live_finding_does_not_repeat_it(self):
-        def crash():
-            raise KeyboardInterrupt
-
-        with self.assertRaises(KeyboardInterrupt):
-            self.event(crash)
-        self.event(lambda: None)
-        self.assertEqual((len(self.reviewed), len(self.github.inline), len(self.github.reviews)), (2, 1, 0))
-
-    def test_a_refused_live_finding_goes_out_with_the_verdict(self):
-        self.github.refuse = True
-        self.event(lambda: self.assertEqual(self.github.inline, []))
-        self.assertEqual((len(self.github.inline), len(self.github.reviews)), (1, 1))
-
-    def test_nothing_is_posted_live_once_the_pull_request_moved_on(self):
-        started = self.github.pr()
-        for change in ({"head": {"sha": "b" * 40}}, {"draft": True}, {"state": "closed"}):
-            with self.subTest(change), patch.object(self.github, "pr", side_effect=[started, *[started | change] * 9]):
-                self.event(lambda: None)
-                self.assertEqual((self.github.inline, self.github.reviews), ([], []))
 
     def test_a_review_from_before_the_overview_had_its_own_comment_counts(self):
         self.github.reviews.append(dict(user=BOT, body=f"<!-- garmrr:{self.github.head}:0 -->"))

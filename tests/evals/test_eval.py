@@ -37,12 +37,11 @@ def added(patch_text):
 
 async def scripted(model, system, data, tools, limits, **runtime):
     path, rows = data["patches"][0]
-    line, code = next((int(r.split(" ", 1)[0]), r.split(" +", 1)[1]) for r in rows
+    line = next(int(r.split(" ", 1)[0]) for r in rows
                       if r.split(" ", 1)[-1].startswith("+") and r.split(" +", 1)[1].strip())
-    report = next(t for t in tools if t.name == "report")
-    await report.execute(sink=None, args=dict(
-        path=path, line=line, severity="high", happens="ordinary", title="Breaks callers", explanation="It changes.", fix="Undo it.",
-        evidence=[dict(path=path, revision="head", line=line, code=code)]))
+    finish = next(t for t in tools if t.name == "finish")
+    await finish.execute(sink=None, args=dict(review="Changes it.", checked=["Callers: break"], comments=[dict(
+        path=path, line=line, severity="high", title="Breaks callers", explanation="It changes. Undo it.")]))
     return {
         "output_text": "Changes behavior",
         "tool_calls": [{"name": "read_file", "arguments": {"path": "x"}}],

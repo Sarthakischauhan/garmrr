@@ -9,8 +9,7 @@ What garmrr does. A service decides and calls the other packages for the rest, s
 | `target.py` | What the agent was woken for, and the names garmrr remembers it by |
 | `review.py` | Runs the agent. If it handed in a review, decides the verdict and has it posted |
 | `brief.py` | What the agent gets: the files since the last review, what it remembers, what is known about the pull request, and the code |
-| `posting.py` | Writes the start, findings and overview on the pull request, or prints them in a dry run |
-| `live.py` | Posts each finding as soon as the agent has backed it up |
+| `posting.py` | Writes the start, comments and overview on the pull request, or prints them in a dry run |
 | `session.py` | Runs the agent within the time that is left, and counts what it left unread |
 | `profiles.py` | Loads the profiles of a repository from its base branch, next to garmrr's own |
 | `skills.py` | Loads the skills that those profiles name, from the same branch |

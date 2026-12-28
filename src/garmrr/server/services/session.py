@@ -20,7 +20,6 @@ class Result:
     model: str | None = None
     labels: list = field(default_factory=list)
     settled: list = field(default_factory=list)
-    unsettled: list = field(default_factory=list)
     warnings: set = field(default_factory=set)
     helpers: list = field(default_factory=list)
     spent: dict | None = None
@@ -28,15 +27,15 @@ class Result:
     unread: int = 0
 
 
-async def review(pr, files, record, sandbox, started, found=None, listen=None, memory=None):
+async def review(pr, files, record, sandbox, started, listen=None, memory=None):
     seconds = policy().worker.review_seconds
     if seconds is not None:
         seconds -= time.monotonic() - started
         if seconds <= 0:
             late = f"Time limit reached, {SO_FAR}"
             return Result() if not pr["review"] else Result(review=pr.get("so_far"), warnings={late}, unread=len(files))
-    report = await review_files(pr, files, sandbox, seconds, found=found, listen=listen, memory=memory)
-    record["session"] = {k: report.get(k) for k in ("rejected", "coverage", "harness", "session", "stopped", "unread")}
+    report = await review_files(pr, files, sandbox, seconds, listen=listen, memory=memory)
+    record["session"] = {k: report.get(k) for k in ("coverage", "harness", "session", "stopped", "unread")}
     session, stopped = report.get("session") or {}, report.get("stopped")
     sessions = [dict(session, profile="reviewer"), *(session.get("helpers") or ())]
     for who in sessions:
@@ -55,5 +54,5 @@ async def review(pr, files, record, sandbox, started, found=None, listen=None, m
         reply=report.get("reply"), heard=report.get("heard") or [],
         comments=[dict(c, model=session.get("model")) for c in report["comments"]], model=session.get("model"),
         labels=report.get("labels") or [], settled=report.get("settled") or [],
-        unsettled=report.get("unsettled") or [], warnings=warnings - {None},
+        warnings=warnings - {None},
         helpers=[who["profile"] for who in sessions[1:]], spent=spent(sessions), reviewed=len(files) - unread, unread=unread)

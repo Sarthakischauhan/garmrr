@@ -48,7 +48,7 @@ def trace_check(args):
 
 
 def sandbox_check(args):
-    """try clone, network block and checkpoint restore on a real Fly Sprite"""
+    """try clone and network block on a real Fly Sprite"""
     from garmrr.cli import checks
 
     if not os.getenv("SPRITES_TOKEN"):
@@ -79,7 +79,7 @@ def review(args):
 
 
 def replay(args):
-    """print a stored report, including refused findings"""
+    """print a stored report"""
     from garmrr.server.repositories.database import connect
     from garmrr.server.repositories.reviews import Reviews
 

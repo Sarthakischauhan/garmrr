@@ -3,7 +3,7 @@
 from garmrr.agent.models.text import inert, redact, sanitize
 
 SIDES = {"head": "RIGHT", "base": "LEFT"}
-LIMITS = {"title": 120, "explanation": 400, "fix": 200}
+LIMITS = {"title": 120, "explanation": 800}
 MOST = 20
 
 
@@ -32,7 +32,7 @@ def allowed(path, anchors):
     return f"This file did not change. Changed files: {', '.join(files[:MOST])}" + (", and more" if len(files) > MOST else "")
 
 
-def comment(finding, anchors, proof=None):
+def comment(finding, anchors):
     path, line, side = finding["path"], finding["line"], SIDES.get(finding.get("side") or "head")
     if side is None:
         raise ValueError('side must be "head" for an added line or "base" for a removed line')
@@ -51,7 +51,7 @@ def comment(finding, anchors, proof=None):
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError(f"{name} must be 1 to {limit} characters")
         text[name] = sanitize(value.strip())
-    result = dict(path=path, line=line, side=side, severity=finding["severity"], proven=proof is not None)
+    result = dict(path=path, line=line, side=side, severity=finding["severity"])
     start = finding.get("start_line")
     if start == line:
         start = None
@@ -60,7 +60,7 @@ def comment(finding, anchors, proof=None):
             raise ValueError("start_line must be earlier than line in the same head hunk")
         result.update(start_line=start, start_side=side)
     title = " ".join(text["title"].split()).rstrip(".")
-    body = f"**{title}**\n\n{text['explanation']}\n\n{text['fix']}"
+    body = f"**{title}**\n\n{text['explanation']}"
     if (suggestion := finding.get("suggestion")) is not None:
         first = line if start is None else start
         if side == "LEFT" or line - first >= 20 or not all((path, n, side) in anchors for n in range(first, line + 1)):
@@ -70,8 +70,6 @@ def comment(finding, anchors, proof=None):
         if redact(suggestion) != suggestion:
             raise ValueError("suggestion must not contain credentials")
         body += "\n\n```suggestion\n" + (suggestion + "\n" if suggestion else "") + "```"
-    if proof:
-        body += "\n\n" + proof
     return dict(result, body=body)
 
 
@@ -80,4 +78,4 @@ def heading(body):
 
 
 def rank(comments):
-    return sorted(comments, key=lambda c: (c["severity"] != "high", not c.get("proven")))
+    return sorted(comments, key=lambda c: c["severity"] != "high")

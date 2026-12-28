@@ -48,6 +48,16 @@ def findings(comments):
     return [c for c in ours if not c.get("in_reply_to_id") and c["id"] not in fixed]
 
 
+def key(finding):
+    line = None if finding.get("subject_type") == "file" else finding.get("line")
+    return finding["path"], line, plain(finding["body"])
+
+
+def unseen(pull, comments):
+    posted = {key(c) for c in findings(pull.diff_comments())}
+    return [c for c in comments if key(c) not in posted]
+
+
 def judged(reactions):
     reactions = list(reactions)
     own = mine(reactions)

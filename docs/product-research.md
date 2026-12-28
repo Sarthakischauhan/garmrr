@@ -15,7 +15,7 @@ looking across repositories still has to piece together which commit is active.
 | [Graphite inbox](https://graphite.com/docs/use-pr-inbox) | Groups PRs by what needs attention. | Test a single view of active and stalled reviews before building a general PR inbox. |
 | [CodeRabbit](https://docs.coderabbit.ai/) | Prioritizes a queue by value and risk and offers running-app tests. | Show reliable state first. Ranking would need an explanation and evidence that users trust it. |
 | [Kodus](https://docs.kodus.io/en/cookbook/kodus-sprint-workflow) | Checks implementation against a linked task. | Try explicit acceptance examples on historical PRs before adding tracker permissions. |
-| [Greptile v6](https://www.greptile.com/blog/greptile-v6), released 2026-12-23 | Combines multiple models. Its benchmark numbers are vendor claims. | Compare against our optional skeptic on the same cases and budget before adding another default pass. |
+| [Greptile v6](https://www.greptile.com/blog/greptile-v6), released 2026-12-23 | Combines multiple models. Its benchmark numbers are vendor claims. | Compare on the same cases and budget before adding another pass. |
 
 The first three sources describe capabilities. No release date is inferred.
 
