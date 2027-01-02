@@ -71,6 +71,13 @@ class SandboxLimits(StrictConfig):
     image: str = Field(default="python:3.12-slim", pattern=r"^[a-z0-9][\w./:@-]*$")
 
 
+class EventLimits(StrictConfig):
+    agents: PositiveInt = 3
+    max_turns: PositiveInt = 20
+    seconds: PositiveInt = 300
+    patch_chars: PositiveInt = 60000
+
+
 class McpServer(StrictConfig):
     url: str = Field(pattern=r"^(https://|http://(localhost|127\.0\.0\.1)[:/])\S+$")
     key: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]*_(KEY|TOKEN|SECRET)$")
@@ -81,6 +88,7 @@ class RunPolicy(StrictConfig):
     defaults: Defaults = Defaults()
     worker: PullRequestLimits = PullRequestLimits()
     sandbox: SandboxLimits = SandboxLimits()
+    events: EventLimits = EventLimits()
     subagents: NonNegativeInt | None = 6
     profile_models: list[str] = []
     mcp: dict[str, McpServer] = {}

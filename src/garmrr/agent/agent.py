@@ -20,7 +20,7 @@ from garmrr.agent.models.diff import fitting, review_input
 from garmrr.agent.models.text import out_of_quota
 from garmrr.agent.models.usage import input_use
 from garmrr.agent.profiles import BUNDLED, LEAD
-from garmrr.agent.prompts import AGENT
+from garmrr.agent.prompts import AGENT, EVENT
 from garmrr.agent.settings import Settings, policy
 from garmrr.agent.skills import BUNDLED as SKILLS
 from garmrr.agent.tools.bash import Bash
@@ -28,6 +28,7 @@ from garmrr.agent.tools.codemode import Codemode
 from garmrr.agent.tools.finish import Finish
 from garmrr.agent.tools.mcp import Mcp
 from garmrr.agent.tools.read_diff import ReadDiff
+from garmrr.agent.tools.say import Say
 from garmrr.agent.tools.skill import Skills
 from garmrr.agent.tracing import SHARED_CHARS, annotate, span
 
@@ -46,6 +47,14 @@ def equip(profile, skills):
     known = [skills[name] for name in profile.skills if name in skills]
     servers = {name: server for name, server in policy().mcp.items() if name in profile.mcp}
     return [*([Skills(known).tool()] if known else []), *([Mcp(servers).tool()] if servers else [])]
+
+
+def explore(codebase, profile, limits, calls):
+    budget = policy()
+    bash = [Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes,
+                 codebase.hosts).tool()] if codebase.shell else []
+    tools = [*codebase.tools, *bash, Codemode(limits["max_parallel_tool_calls"]).tool()]
+    return [tool for tool in tools if profile.allows(tool.name)]
 
 
 async def run(model, prompt, data, tools=(), limits=None, outcome=None, profile=None, addons=(), history=None):
@@ -111,16 +120,13 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, history=
     lead, kit = profiles[LEAD], partial(equip, skills=pr.get("skills") or SKILLS)
     team = None
     if lead.allows("spawn_agent") and budget.subagents != 0:
-        team = Subagents([p for p in profiles.values() if p is not lead], [*files, *known], kit, limits["max_runtime_seconds"])
+        helpers = [p for p in profiles.values() if p is not lead and not p.wakes]
+        team = Subagents(helpers, [*files, *known], kit, limits["max_runtime_seconds"])
     if not reviewable:
         data["only_reply"] = True
     ending = Finish(codebase.cite, anchors, pr.get("available_labels") or (), pr.get("open_findings") or (), pr.get("prior", ()),
                     pr.get("min_severity") == "high", data["review"], reviewable)
-    bash = Bash(codebase.shell, budget.sandbox.command_seconds, calls, budget.repository_bytes,
-                codebase.hosts) if codebase.shell else None
-    explore = [*codebase.tools, *([bash.tool()] if bash else []), Codemode(limits["max_parallel_tool_calls"]).tool()]
-    tools = [*(tool for tool in explore if lead.allows(tool.name)),
-             *kit(lead), diff.tool(), ending.tool()]
+    tools = [*explore(codebase, lead, limits, calls), *kit(lead), diff.tool(), ending.tool()]
     steering = Steering(listen) if listen else None
     try:
         record = await run(
@@ -148,3 +154,19 @@ async def review(model, pr, files, codebase, seconds=None, listen=None, history=
                 stopped=stopped, comments=rank(outcome["comments"]), finished=outcome.get("finished", True),
                 settled=outcome.get("settled") or [], unread=outcome.get("unread") or [],
                 coverage=coverage, session=session)
+
+
+async def wake(model, profile, pr, files, codebase, history=None):
+    """Run an agent that an event woke. What it said is None if it stayed silent."""
+    budget = policy()
+    shown, rest = fitting(files, budget.events.patch_chars)
+    data, _ = review_input(pr, shown, rest)
+    given = ("title", "description", "commits", "patches", "more_files")
+    data = dict(event=pr["event"], **{k: data[k] for k in given if k in data})
+    limits = budget.limits() | dict(max_turns=budget.events.max_turns, max_runtime_seconds=budget.events.seconds)
+    calls, say = limits.pop("max_tool_calls"), Say()
+    tools = [*explore(codebase, profile, limits, calls), *equip(profile, pr.get("skills") or SKILLS),
+             ReadDiff(files, rest, limits["tool_result_max_chars"]).tool(), say.tool()]
+    record = await run(model, EVENT, data, tools, limits, outcome=lambda: say.text, profile=profile, history=history)
+    return dict(said=record["outcome"], stopped=record.get("stopped"), session=dict(
+        model=record["model"], profile=profile.name, session=record.get("session_id"), usage=record.get("usage", {})))

@@ -6,6 +6,7 @@ What garmrr does. A service decides and calls the other packages for the rest, s
 | --- | --- |
 | `jobs.py` | Runs one job from the queue under the lease of its pull request |
 | `pull_request.py` | Wakes the agent with what waits for it: commits to review, commands and what people said |
+| `events.py` | Wakes the small agents that a repository keeps for an event, such as a merge, and posts what they say |
 | `target.py` | What the agent was woken for, and the names garmrr remembers it by |
 | `review.py` | Runs the agent. If it handed in a review, decides the verdict and has it posted |
 | `brief.py` | What the agent gets: the files since the last review, its history, what is known about the pull request, and the code |

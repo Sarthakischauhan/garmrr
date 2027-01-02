@@ -34,7 +34,7 @@ uvx ruff@0.14.9 check
 ```
 
 - Pull request code runs only inside the Sprite sandbox; nothing it returns is trusted.
-- Commits, commands and comments all wake the same agent through `wake`, with one prompt and one set of tools. Never add a second path for one of them.
+- Commits, commands and comments all wake the same agent through `wake`, with one prompt and one set of tools. Never add a second path for one of them. Any other event wakes the profiles that name it under `wakes`, through `events.py`.
 - The agent hands in its whole review once, through `finish`. Its tools check only what GitHub or safety needs. Trust the model with the rest.
 - Prompts hold job rules; profiles hold character, way of writing, model and tools (repos may override profiles, never prompts).
 - Raise `VERSION` in `agent/version.py` when a change should make reviews different.

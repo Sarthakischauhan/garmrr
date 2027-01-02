@@ -65,7 +65,8 @@ class RouteTests(unittest.TestCase):
     def test_route(self):
         pr_event = lambda action: dict(self.base, action=action, pull_request={"number": 7})
         self.assertEqual(route("pull_request", pr_event("synchronize"))[3], "review")
-        self.assertIsNone(route("pull_request", pr_event("closed")))
+        self.assertEqual(route("pull_request", pr_event("closed"))[3], "closed")
+        self.assertIsNone(route("pull_request", pr_event("edited")))
         self.assertIsNone(route("pull_request", dict(pr_event("opened"), installation=None)))
         for action, kind in (("resolved", "recount"), ("unresolved", "recount"), ("other", None)):
             self.assertEqual((route("pull_request_review_thread", pr_event(action)) or [None] * 4)[3], kind)

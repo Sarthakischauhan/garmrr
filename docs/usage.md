@@ -129,12 +129,37 @@ mcp: [context7]
 | `mcp` | Up to ten [outside services](#outside-services) it can read from |
 | `effort` | `minimal`, `low`, `medium`, `high` or `xhigh` |
 | `model` | Such as `openai:gpt-5.4`. Used only if whoever runs garmrr lists it under `profile_models` in the [run policy](architecture.md#run-policy) |
+| `wakes` | The events that wake it, which makes it a [little agent](#little-agents) |
+| `face` | The emoji in front of its name when it posts |
 | `name` | Optional. Must match the file name |
 
 - A profile adds to the rules of a review and cannot remove them. What counts as a bug and the verdict stay the same.
 - The base branch decides, so a pull request that edits a profile is still reviewed by the old one.
 - A file with a mistake is left out. So is a second file with the same name (`sql.yaml` and `sql.yml`) and any after the first 20. The details say why, and that review does not approve.
-- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort`, `skills` and `mcp` yet.
+- A Symphony agent profile works here if its `tools` have the names above. Symphony does not know `description`, `effort`, `skills`, `mcp`, `wakes` and `face` yet.
+
+### Little agents
+
+A profile that names an event under `wakes` is an agent of its own. It does not help the reviewer. It sleeps until the event, does one job and may leave one comment.
+
+```yaml
+# .agents/profiles/docs.yaml
+face: 🦫
+wakes: [merged]
+effort: low
+instructions: |
+  You look after the documentation. When a change is merged, find sentences that it made wrong.
+  Name the file and line, and show the sentence as it should be.
+```
+
+- `merged` is the only event so far. garmrr already hears it, so the GitHub App needs no new permission.
+- It says something only through its `say` tool. If nobody has to act, it stays silent and nothing is posted.
+- It cannot approve, block, label, push or merge. If it is woken again, it edits its comment.
+- It starts from the base branch, so a pull request cannot add an agent that runs on itself.
+- `/garmrr pause` keeps it asleep on that pull request. `automatic` does not, because the file is how you turn it on.
+- Each one costs a model run for every event. The `events` part of the [run policy](architecture.md#run-policy) limits how many wake, their turns and their time.
+
+garmrr keeps [one for its own documentation](../.agents/profiles/docs.yaml). Copy it to try it.
 
 ### Skills
 
